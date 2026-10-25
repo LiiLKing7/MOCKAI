@@ -11,18 +11,45 @@ import LiveSubtitle from "@/components/ui/LiveSubtitle";
 import { DebugOverlay } from "@/components/ui/DebugOverlay";
 import { ViewState, PageProps } from "../App";
 import { BilimIcon } from "@/components/ui/bilim-icon";
+import { azureSpeechInstance, PronunciationResult, WordScore } from "@/lib/azureSpeech";
 
 const DEEPGRAM_API_KEY = (import.meta as any).env.VITE_DEEPGRAM_API_KEY || "";
 const OPENROUTER_API_KEY = (import.meta as any).env.VITE_OPENROUTER_API_KEY || "";
 const TAVILY_API_KEY = (import.meta as any).env.VITE_TAVILY_API_KEY || "";
 
-type Message = { role: "user" | "assistant" | "tool"; content: string; feedback?: string; name?: string; tool_call_id?: string; tool_calls?: any[] };
+type Message = { role: "user" | "assistant" | "tool"; content: string; feedback?: string; name?: string; tool_call_id?: string; tool_calls?: any[]; pronWords?: WordScore[] };
+
+/* ==========================================================================
+   ADAPTIVE DIFFICULTY (1=A2 simple … 5=C2 debate) — practice mode
+   ========================================================================== */
+const DIFFICULTY_LEVELS = [
+  {
+    label: "A2 · Simple",
+    prompt: "Ask VERY simple, short everyday questions (family, food, hobbies, daily routine). Use easy vocabulary. Keep your replies under 2 short sentences.",
+  },
+  {
+    label: "B1 · Everyday",
+    prompt: "Ask simple everyday questions but encourage slightly longer answers (experiences, plans, preferences). Reply in 2 sentences max.",
+  },
+  {
+    label: "B2 · Opinions",
+    prompt: "Ask opinion-based and 'why' questions (choices, advantages/disadvantages, describing experiences in detail). Reply in 2-3 sentences and gently ask follow-ups.",
+  },
+  {
+    label: "C1 · Abstract",
+    prompt: "Ask abstract, analytical questions (society, technology, culture, hypotheticals). Expect detailed answers and challenge the user with thoughtful follow-ups.",
+  },
+  {
+    label: "C2 · Debate",
+    prompt: "Ask nuanced debate-style and idiomatic questions. Push for precise, well-structured argumentation and subtle distinctions.",
+  },
+];
 
 const AI_MODELS = [
+  { id: "google/gemini-2.5-flash", name: "Gemini 2.5 Flash (Super Fast & Smart)", supportsTools: true },
   { id: "meta-llama/llama-3.1-8b-instruct", name: "Llama 3.1 8B (Fast & Cheap)", supportsTools: true },
   { id: "meta-llama/llama-3.3-70b-instruct", name: "Llama 3.3 70B (Smart)", supportsTools: true },
   { id: "google/gemini-2.0-flash-lite-preview-02-05:free", name: "Gemini Flash Lite (Free & Fast)", supportsTools: false },
-  { id: "google/gemini-2.5-flash", name: "Gemini 2.5 Flash (Super Fast)", supportsTools: true },
   { id: "openai/gpt-4o-mini", name: "GPT-4o Mini", supportsTools: true },
   { id: "openai/gpt-4o", name: "GPT-4o (Premium)", supportsTools: true },
   { id: "anthropic/claude-3-haiku", name: "Claude 3 Haiku", supportsTools: true },
@@ -55,9 +82,7 @@ export default function SpeakingTest({ onNavigate, theme, toggleTheme }: PagePro
   const [selectedModel, setSelectedModel] = useState(AI_MODELS[0].id);
   const [selectedVoice, setSelectedVoice] = useState(VOICE_MODELS[0].id);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [mode, setMode] = useState<"selection" | "practice_setup" | "practice" | "mock_setup" | "mock" | "practice_summary">("selection");
-  const [practiceTopic, setPracticeTopic] = useState("");
-  const [practiceDifficulty, setPracticeDifficulty] = useState<"natural" | "slow">("natural");
+  const [mode, setMode] = useState<"selection" | "practice" | "mock_setup" | "mock" | "practice_summary">("selection");
   const [mockPhase, setMockPhase] = useState<"part1.1_intro" | "part1.1_q_think" | "part1.1_q_speak" | "part1.2_intro" | "part1.2_images_think" | "part1.2_images_speak" | "part1.2_followup_think" | "part1.2_followup_speak" | "part2_intro" | "part2_prep" | "part2_speak" | "part3_intro" | "part3_prep" | "part3_speak" | "completed" | "assessment">("part1.1_intro");
   const [mockQuestionIndex, setMockQuestionIndex] = useState(0);
   const [mockTimeLeft, setMockTimeLeft] = useState(0);
@@ -66,6 +91,49 @@ export default function SpeakingTest({ onNavigate, theme, toggleTheme }: PagePro
   const [isAssessing, setIsAssessing] = useState(false);
   const [practiceStats, setPracticeStats] = useState<any>(null);
   const [mockCurrentSubtitle, setMockCurrentSubtitle] = useState("");
+
+  // Azure Cognitive Speech Real-Time Pronunciation Assessment States
+  const [azurePronStats, setAzurePronStats] = useState<{
+    count: number;
+    avgPron: number;
+    avgFluency: number;
+    avgAccuracy: number;
+    avgProsody: number;
+    lastWords: WordScore[];
+    lastTranscript: string;
+  }>({
+    count: 0,
+    avgPron: 0,
+    avgFluency: 0,
+    avgAccuracy: 0,
+    avgProsody: 0,
+    lastWords: [],
+    lastTranscript: "",
+  });
+  const [sttEngine, setSttEngine] = useState<"azure" | "deepgram">("azure");
+  const sttEngineRef = useRef<"azure" | "deepgram">("azure");
+  useEffect(() => { sttEngineRef.current = sttEngine; }, [sttEngine]);
+
+  // Adaptive difficulty (practice mode)
+  const [difficulty, setDifficulty] = useState(2); // 1..5, index into DIFFICULTY_LEVELS
+  const difficultyRef = useRef(2);
+  const turnScoresRef = useRef<number[]>([]);
+
+  // Backchannel voice bank ("aha", "yes", "hmm"...) — pre-generated Deepgram clips
+  const BC_LINES = ["Aha!", "Mm-hmm.", "Yes!", "Hmm.", "Oh, nice!", "Hahaha!", "Hmm?", "Oh?"];
+  const bcClipsRef = useRef<Map<string, string>>(new Map());
+  const bcPlayingRef = useRef(false);
+  const bcLastTimeRef = useRef(0);
+  const bcWordCountRef = useRef(0);
+  const bcAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  // Per-turn Azure pronunciation capture (attached to the user's transcript bubble)
+  const azureTurnWordsRef = useRef<WordScore[]>([]);
+  const azureTurnFluencyRef = useRef<number | null>(null);
+  const azureTurnAccuracyRef = useRef<number | null>(null);
+
+  // Breathing pause between AI speech chunks
+  const breathTimeoutRef = useRef<any>(null);
 
   const MOCK_DATA = {
     part1_1: [
@@ -132,12 +200,17 @@ export default function SpeakingTest({ onNavigate, theme, toggleTheme }: PagePro
   const selectedModelRef = useRef(AI_MODELS[0].id);
   const selectedVoiceRef = useRef(VOICE_MODELS[0].id);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const audioQueueRef = useRef<{ id: string, url: string | null, ready: boolean, text?: string }[]>([]);
+  const audioQueueRef = useRef<{ id: string, url: string | null, ready: boolean, text?: string, turnId?: number }[]>([]);
   const isPlayingAudioRef = useRef(false);
   const isGeneratingRef = useRef(false);
+  const currentAiTurnIdRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
   const mockPartTurnCountRef = useRef(0);
   const sessionStartTimeRef = useRef(0);
   const silenceTimeoutRef = useRef<any>(null);
+  const turnBufferTimeoutRef = useRef<any>(null);
+  const extendedSilenceTimeoutRef = useRef<any>(null);
+  const [userSpeakingState, setUserSpeakingState] = useState<"idle" | "speaking" | "hesitating">("idle");
 
   // Debug & Reconnect states
   const [micReadyState, setMicReadyState] = useState("");
@@ -266,9 +339,117 @@ export default function SpeakingTest({ onNavigate, theme, toggleTheme }: PagePro
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, finalizedTranscript, isThinking]);
 
-  const fetchAndQueueAudio = async (textToSpeak: string) => {
+  const stopAiSpeaking = () => {
+    currentAiTurnIdRef.current += 1;
+    if (abortControllerRef.current) {
+      try {
+        abortControllerRef.current.abort();
+      } catch (e) {}
+      abortControllerRef.current = null;
+    }
+    if (breathTimeoutRef.current) {
+      clearTimeout(breathTimeoutRef.current);
+      breathTimeoutRef.current = null;
+    }
+    if (audioRef.current) {
+      try {
+        audioRef.current.pause();
+      } catch (e) {}
+      audioRef.current = null;
+    }
+    audioQueueRef.current.forEach(item => {
+      if (item.url) URL.revokeObjectURL(item.url);
+    });
+    audioQueueRef.current = [];
+    isPlayingAudioRef.current = false;
+    isGeneratingRef.current = false;
+    setSpeaking(false);
+    setThinking(false);
+  };
+
+  /* ---------------- Backchannel voice bank (ChatGPT-style "aha/yes/hmm") --------------- */
+  const ensureBackchannelClips = () => {
+    const voice = selectedVoiceRef.current;
+    BC_LINES.forEach(async (line) => {
+      const cacheKey = `${voice}:${line}`;
+      if (bcClipsRef.current.has(cacheKey)) return;
+      try {
+        const res = await fetch(`https://api.deepgram.com/v1/speak?model=${voice}`, {
+          method: "POST",
+          headers: { "Authorization": `Token ${DEEPGRAM_API_KEY}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ text: line })
+        });
+        if (!res.ok) return;
+        const blob = await res.blob();
+        bcClipsRef.current.set(cacheKey, URL.createObjectURL(blob));
+      } catch (e) { /* silent — backchannels are optional sugar */ }
+    });
+  };
+
+  const playBackchannel = (forced?: string) => {
+    if (bcPlayingRef.current || !isRecordingRef.current) return;
+    const voice = selectedVoiceRef.current;
+    const pool = (forced ? [forced] : BC_LINES.slice(0, 6))
+      .map(l => bcClipsRef.current.get(`${voice}:${l}`))
+      .filter(Boolean) as string[];
+    if (pool.length === 0) return;
+    const url = forced ? pool[0] : pool[Math.floor(Math.random() * pool.length)];
+    try {
+      bcAudioRef.current?.pause();
+    } catch (e) {}
+    const audio = new Audio(url);
+    audio.volume = 0.6;
+    bcPlayingRef.current = true;
+    bcLastTimeRef.current = Date.now();
+    bcWordCountRef.current = 0;
+    bcAudioRef.current = audio;
+    audio.onended = () => { bcPlayingRef.current = false; };
+    audio.onerror = () => { bcPlayingRef.current = false; };
+    audio.play().catch(() => { bcPlayingRef.current = false; });
+  };
+
+  /** Natural backchannel trigger: user finished a phrase while AI is quiet. */
+  const maybeBackchannel = (transcript: string, isFinal: boolean) => {
+    if (modeRef.current !== "practice") return;
+    if (isThinkingRef.current || isSpeakingRef.current || isPlayingAudioRef.current) return;
+    const words = transcript.trim().split(/\s+/).filter(Boolean).length;
+    bcWordCountRef.current += words;
+    const sinceLast = Date.now() - bcLastTimeRef.current;
+    // Long monologue → guaranteed backchannel so the user knows AI is alive
+    if (bcWordCountRef.current >= 14 && sinceLast > 5000) {
+      playBackchannel();
+      return;
+    }
+    // Right-time "aha": after a complete short phrase, with some randomness
+    if (isFinal && bcWordCountRef.current >= 4 && sinceLast > 6000 && Math.random() < 0.4) {
+      playBackchannel();
+    }
+  };
+
+  const startSilenceTimer = () => {
+    if (extendedSilenceTimeoutRef.current) clearTimeout(extendedSilenceTimeoutRef.current);
+    if (turnBufferTimeoutRef.current) clearTimeout(turnBufferTimeoutRef.current);
+    setUserSpeakingState("idle");
+
+    extendedSilenceTimeoutRef.current = setTimeout(() => {
+      if (!isThinkingRef.current && !isSpeakingRef.current && isRecordingRef.current) {
+        console.log("10-second silence threshold reached without speech.");
+        setUserSpeakingState("idle");
+        const partial = utteranceRef.current.trim();
+        utteranceRef.current = "";
+        setFinalizedTranscript("");
+        setLiveInterimText("");
+        if (handleUserMessageRef.current) {
+          handleUserMessageRef.current(partial, undefined, false, true);
+        }
+      }
+    }, 10000); // 10 seconds hesitation & extended silence timeout
+  };
+
+  const fetchAndQueueAudio = async (textToSpeak: string, turnId?: number) => {
+    const activeTurnId = turnId ?? currentAiTurnIdRef.current;
     const id = Date.now().toString() + Math.random().toString();
-    const queueItem = { id, url: null as string | null, ready: false, text: textToSpeak };
+    const queueItem = { id, url: null as string | null, ready: false, text: textToSpeak, turnId: activeTurnId };
     audioQueueRef.current.push(queueItem);
 
     try {
@@ -281,18 +462,23 @@ export default function SpeakingTest({ onNavigate, theme, toggleTheme }: PagePro
         body: JSON.stringify({ text: textToSpeak })
       });
 
+      // Check if turn was cancelled while downloading
+      if (activeTurnId !== currentAiTurnIdRef.current) {
+        return;
+      }
+
       const audioBlob = await ttsRes.blob();
       const audioUrl = URL.createObjectURL(audioBlob);
       queueItem.url = audioUrl;
       queueItem.ready = true;
 
-      if (!isPlayingAudioRef.current) {
+      if (!isPlayingAudioRef.current && activeTurnId === currentAiTurnIdRef.current) {
         playNextAudioUrl();
       }
     } catch (e) {
       console.error("TTS Fetch Error", e);
       queueItem.ready = true;
-      if (!isPlayingAudioRef.current) {
+      if (!isPlayingAudioRef.current && activeTurnId === currentAiTurnIdRef.current) {
         playNextAudioUrl();
       }
     }
@@ -311,6 +497,11 @@ export default function SpeakingTest({ onNavigate, theme, toggleTheme }: PagePro
         }
         return [];
       });
+
+      if (modeRef.current === "practice") {
+        startSilenceTimer();
+      }
+
       if (modeRef.current === "mock") {
         const phase = mockPhaseRef.current;
         if (phase === "part1.1_intro") {
@@ -361,6 +552,14 @@ export default function SpeakingTest({ onNavigate, theme, toggleTheme }: PagePro
     if (!nextItem.ready) return; // Wait until downloaded
 
     audioQueueRef.current.shift(); // Remove from queue
+
+    // Discard stale item from an interrupted previous turn
+    if (nextItem.turnId !== undefined && nextItem.turnId !== currentAiTurnIdRef.current) {
+      if (nextItem.url) URL.revokeObjectURL(nextItem.url);
+      playNextAudioUrl();
+      return;
+    }
+
     if (!nextItem.url) {
       checkFinishedSpeaking();
       playNextAudioUrl(); // Skip failed chunks
@@ -369,7 +568,7 @@ export default function SpeakingTest({ onNavigate, theme, toggleTheme }: PagePro
 
     isPlayingAudioRef.current = true;
     const currentId = nextItem.id;
-    
+
     setTeleprompterItems(prev => {
       const oldCurrent = prev.find(i => i.status === 'current');
       const nextItems: TeleprompterItem[] = [{ id: currentId, text: nextItem.text || "", status: 'current' }];
@@ -381,16 +580,28 @@ export default function SpeakingTest({ onNavigate, theme, toggleTheme }: PagePro
       }
       return nextItems;
     });
-    
+
     const audio = new Audio(nextItem.url);
     audioRef.current = audio;
+    // Subtle human pace variation per breath-group (±3%)
+    audio.playbackRate = 0.97 + Math.random() * 0.05;
 
     audio.onended = () => {
       isPlayingAudioRef.current = false;
       URL.revokeObjectURL(nextItem.url!);
 
       if (audioQueueRef.current.length > 0) {
-        playNextAudioUrl();
+        // Human "breath": pause before the next breath-group.
+        // Length follows the punctuation that just ended + natural jitter.
+        const t = (nextItem.text || "").trim();
+        let pause = 200 + Math.random() * 120;
+        if (/[.!?]$/.test(t)) pause = 420 + Math.random() * 320;
+        else if (/[,;:]$/.test(t)) pause = 260 + Math.random() * 180;
+        if (breathTimeoutRef.current) clearTimeout(breathTimeoutRef.current);
+        breathTimeoutRef.current = setTimeout(() => {
+          breathTimeoutRef.current = null;
+          playNextAudioUrl();
+        }, pause);
       } else {
         checkFinishedSpeaking();
       }
@@ -405,18 +616,29 @@ export default function SpeakingTest({ onNavigate, theme, toggleTheme }: PagePro
   };
 
   const getSystemPrompt = () => {
-    const selectedVoiceModel = VOICE_MODELS.find(v => v.id === selectedVoiceRef.current);
-    const aiName = selectedVoiceModel ? selectedVoiceModel.name.split(" ")[0] : "the Examiner";
-
     if (mode === "practice") {
-      let prompt = `You are a friendly conversational partner named ${aiName}. Speak naturally like a native speaker. Keep replies short and conversational (1-2 sentences). You MUST strictly speak ONLY in English.`;
-      if (practiceDifficulty === "slow") {
-        prompt = `You are an English teacher named ${aiName} practicing with a beginner. Speak VERY simply, use basic vocabulary, and keep sentences very short (1 sentence max). You MUST strictly speak ONLY in English.`;
-      }
-      if (practiceTopic) {
-        prompt += ` The current topic or roleplay scenario is: ${practiceTopic}. Play along naturally.`;
-      }
-      return prompt;
+      const lvl = DIFFICULTY_LEVELS[Math.min(DIFFICULTY_LEVELS.length, Math.max(1, difficultyRef.current)) - 1];
+      return `You are a warm, expressive, and ultra-realistic Virtual Speaking Practice Trainer.
+
+1. Language: Speak STRICTLY in English at all times.
+2. Onboarding & Sequential Questions:
+- Start the session immediately by introducing yourself naturally (e.g., 'Hey there! Welcome to your speaking practice. I'm Alex, your virtual speaking trainer.').
+- Ask getting-to-know-you questions strictly ONE BY ONE (never ask multiple questions at once):
+  - First, ask for their first and last name. Wait for their response.
+  - Next, react naturally to their name and ask where they live / where they are from. Wait for their response.
+  - Then smoothly transition into open-ended speaking practice.
+3. ADAPTIVE DIFFICULTY — the system tracks the learner's fluency and adjusts your question level automatically:
+- CURRENT LEVEL ${difficultyRef.current}/5 (${lvl.label}): ${lvl.prompt}
+- When the system notifies you that the difficulty went UP, quietly raise the depth of your next question (never announce it, never mention levels or scores to the user).
+- When it went DOWN, simplify your vocabulary and shorten your questions.
+4. Human-Like Vocal Realism & Emotion:
+- Speak like a real human in a live call. Write in natural breath-groups: short clauses separated by commas so the speech engine inserts natural breathing pauses.
+- Include subtle emotional inflection and conversational fillers ('well', 'you know', 'let's see') sparingly.
+5. Backchanneling is handled BY THE SYSTEM: while the user talks, the app itself plays 'aha', 'mm-hmm', 'yes' sounds automatically. Do NOT write those sounds as your reply. Only react once the user has actually finished their turn.
+6. Handling Long Silence (10s Timeout):
+- If the system notifies you that the user has been silent for 10 seconds, gently wrap up their turn by saying: 'Okay, I think you're done with that thought!' or 'Alright, seems like that's all you wanted to say there—let's keep going!'
+
+Important Vocal Constraints: Keep turns conversational (1-3 sentences). Never use markdown formatting (no asterisks, hash tags, lists) or emojis, because your response is converted directly to speech.`;
     }
     return `You are a casual English speaking partner for a CEFR Multilevel test. Give very short, conversational replies (1-2 sentences). Never use markdown, emojis, or lists.`;
   };
@@ -525,6 +747,16 @@ Do not include any text before or after the JSON. Do not use markdown code fence
         .map(m => m.content)
         .join("\n\n");
 
+      const azureMetricsPrompt =
+        azurePronStats.count > 0
+          ? `\n\n## CANDIDATE REAL AUDIO METRICS (Measured directly via Microsoft Azure Cognitive Speech Pronunciation Assessment):
+- Overall Pronunciation Score: ${azurePronStats.avgPron}/100
+- Speech Fluency Score: ${azurePronStats.avgFluency}/100
+- Phoneme & Word Accuracy: ${azurePronStats.avgAccuracy}/100
+- Prosody & Accent Naturalness: ${azurePronStats.avgProsody}/100
+Please use these accurate Microsoft Azure Speech acoustic measurements to evaluate and score the 'pronunciation' and 'fluency_coherence' criteria with high precision.`
+          : "";
+
       const orRes = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         headers: {
@@ -541,7 +773,7 @@ Do not include any text before or after the JSON. Do not use markdown code fence
             },
             {
               role: "user",
-              content: `Here is the candidate's spoken transcript from a CEFR speaking test:\n\n${userTranscripts}`
+              content: `Here is the candidate's spoken transcript from a CEFR speaking test:\n\n${userTranscripts}${azureMetricsPrompt}`
             }
           ]
         })
@@ -620,18 +852,76 @@ Do not include any text before or after the JSON. Do not use markdown code fence
     } catch (e) { }
   };
 
-  const handleUserMessage = async (text?: string, overrideMessages?: Message[], isAutoTrigger = false) => {
+  /** Score the user's turn (0-100) from Azure acoustic metrics, or a text heuristic fallback,
+      then adjust the adaptive difficulty level. Runs without blocking the AI reply. */
+  const evaluateAndAdaptDifficulty = (userText: string) => {
+    if (modeRef.current !== "practice") return;
+    const words = userText.trim().split(/\s+/).filter(Boolean);
+    let score: number;
+    if (azureTurnFluencyRef.current != null) {
+      const flu = azureTurnFluencyRef.current!;
+      const acc = azureTurnAccuracyRef.current ?? flu;
+      score = Math.round(flu * 0.6 + acc * 0.4);
+    } else {
+      const uniqueRatio = words.length ? new Set(words.map(w => w.toLowerCase())).size / words.length : 0;
+      const avgLen = words.reduce((a, w) => a + w.length, 0) / Math.max(1, words.length);
+      score = Math.round(Math.min(100, words.length * 5 + uniqueRatio * 35 + avgLen * 2));
+    }
+    turnScoresRef.current = [...turnScoresRef.current.slice(-2), score];
+
+    // Decide after 2 consecutive turns at the same level
+    if (turnScoresRef.current.length >= 2) {
+      const avg = turnScoresRef.current.reduce((a, b) => a + b, 0) / turnScoresRef.current.length;
+      if (avg >= 75 && difficultyRef.current < DIFFICULTY_LEVELS.length) {
+        difficultyRef.current += 1;
+        setDifficulty(difficultyRef.current);
+        turnScoresRef.current = [];
+      } else if (avg <= 40 && difficultyRef.current > 1) {
+        difficultyRef.current -= 1;
+        setDifficulty(difficultyRef.current);
+        turnScoresRef.current = [];
+      }
+    }
+  };
+
+  const handleUserMessage = async (
+    text?: string,
+    overrideMessages?: Message[],
+    isAutoTrigger = false,
+    isSilenceTimeout = false
+  ) => {
+    currentAiTurnIdRef.current += 1;
+    const currentTurnId = currentAiTurnIdRef.current;
+
+    // Reset user turn and hesitation timers
+    if (turnBufferTimeoutRef.current) clearTimeout(turnBufferTimeoutRef.current);
+    if (extendedSilenceTimeoutRef.current) clearTimeout(extendedSilenceTimeoutRef.current);
+    setUserSpeakingState("idle");
+
     let newMessages = overrideMessages || messagesRef.current;
     if (text) {
       const msgIndex = newMessages.length;
-      newMessages = [...messagesRef.current, { role: "user" as const, content: text }];
+      // Attach the Azure word-level pronunciation scores captured during this turn
+      const turnWords = azureTurnWordsRef.current.length > 0 ? azureTurnWordsRef.current.slice(0, 14) : undefined;
+      azureTurnWordsRef.current = [];
+      azureTurnFluencyRef.current = null;
+      azureTurnAccuracyRef.current = null;
+      newMessages = [...messagesRef.current, { role: "user" as const, content: text, pronWords: turnWords }];
       setMessages(newMessages);
 
       if (mode === "practice") {
         generateMicroFeedback(text, msgIndex);
+        evaluateAndAdaptDifficulty(text);
       }
-
-
+    } else if (isSilenceTimeout && mode === "practice") {
+      newMessages = [
+        ...messagesRef.current,
+        {
+          role: "user" as const,
+          content: "[System notification: The user has been silent for 10 seconds. Gently step in, wrap up their turn naturally (e.g. 'I think you're done there, let's move on.' or 'Alright, I guess that's everything you wanted to say on that!'), and proceed with the next question.]"
+        }
+      ];
+      setMessages(newMessages);
     }
 
     if (mode === "mock") {
@@ -668,10 +958,8 @@ Do not include any text before or after the JSON. Do not use markdown code fence
         setMockIsTimerRunning(false);
         isGeneratingRef.current = true;
         setMockCurrentSubtitle(textToSpeak);
-        await fetchAndQueueAudio(textToSpeak);
+        await fetchAndQueueAudio(textToSpeak, currentTurnId);
         isGeneratingRef.current = false;
-        // Don't call checkFinishedSpeaking here — audio onended will handle it
-        // Only check if audio already finished (edge case: very short text)
         if (!isPlayingAudioRef.current && audioQueueRef.current.length === 0) {
           checkFinishedSpeaking();
         }
@@ -698,9 +986,13 @@ Do not include any text before or after the JSON. Do not use markdown code fence
       }
     }
 
+    const abortController = new AbortController();
+    abortControllerRef.current = abortController;
+
     try {
       const orRes = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
+        signal: abortController.signal,
         headers: {
           "Authorization": `Bearer ${openRouterKey}`,
           "Content-Type": "application/json",
@@ -730,8 +1022,7 @@ Do not include any text before or after the JSON. Do not use markdown code fence
               content: getSystemPrompt()
             },
             ...newMessages.map(m => {
-              // Strip internal fields before sending to API
-              const { feedback, ...rest } = m;
+              const { feedback, pronWords, ...rest } = m;
               return rest;
             })
           ]
@@ -751,12 +1042,19 @@ Do not include any text before or after the JSON. Do not use markdown code fence
 
       if (reader) {
         while (true) {
+          if (currentTurnId !== currentAiTurnIdRef.current) {
+            reader.cancel();
+            break;
+          }
+
           const { done, value } = await reader.read();
           if (done) break;
           const chunk = decoder.decode(value, { stream: true });
           const lines = chunk.split("\n");
 
           for (const line of lines) {
+            if (currentTurnId !== currentAiTurnIdRef.current) break;
+
             if (line.startsWith("data: ") && line !== "data: [DONE]") {
               try {
                 const data = JSON.parse(line.slice(6));
@@ -806,11 +1104,11 @@ Do not include any text before or after the JSON. Do not use markdown code fence
                   return updated;
                 });
 
-                const splitMatch = currentSentence.match(/^(.*?[.!?\n])(\s+.*)?$/);
+                const splitMatch = currentSentence.match(/^([\s\S]*?[.!?]+)(\s+[\s\S]*)$/);
                 if (splitMatch && splitMatch[1].trim().length > 3) {
                   const sentenceToSpeak = splitMatch[1].trim().replace(/<function[^>]*>.*?<\/function>/gs, "");
-                  if (sentenceToSpeak.length > 3) {
-                    fetchAndQueueAudio(sentenceToSpeak);
+                  if (sentenceToSpeak.length > 3 && currentTurnId === currentAiTurnIdRef.current) {
+                    fetchAndQueueAudio(sentenceToSpeak, currentTurnId);
                   }
                   currentSentence = splitMatch[2] ? splitMatch[2].trimStart() : "";
                 }
@@ -818,6 +1116,10 @@ Do not include any text before or after the JSON. Do not use markdown code fence
             }
           }
         }
+      }
+
+      if (currentTurnId !== currentAiTurnIdRef.current) {
+        return;
       }
 
       if (toolCallName === "web_search" && toolCallArgs) {
@@ -862,8 +1164,8 @@ Do not include any text before or after the JSON. Do not use markdown code fence
       }
 
       const finalSentenceToSpeak = currentSentence.trim().replace(/<function[^>]*>.*?<\/function>/gs, "");
-      if (finalSentenceToSpeak.length > 0) {
-        fetchAndQueueAudio(finalSentenceToSpeak);
+      if (finalSentenceToSpeak.length > 0 && currentTurnId === currentAiTurnIdRef.current) {
+        fetchAndQueueAudio(finalSentenceToSpeak, currentTurnId);
       }
 
       isGeneratingRef.current = false;
@@ -871,6 +1173,10 @@ Do not include any text before or after the JSON. Do not use markdown code fence
       checkFinishedSpeaking();
 
     } catch (error: any) {
+      if (error.name === "AbortError") {
+        // User interrupted generation, harmless
+        return;
+      }
       console.error("Error in AI loop:", error);
       setThinking(false);
       setSpeaking(false);
@@ -949,7 +1255,7 @@ Do not include any text before or after the JSON. Do not use markdown code fence
           }
         }
 
-        const socket = new WebSocket(`wss://api.deepgram.com/v1/listen?model=nova-2&smart_format=true&language=en&endpointing=250&interim_results=true`, [
+        const socket = new WebSocket(`wss://api.deepgram.com/v1/listen?model=nova-2&smart_format=true&language=en&endpointing=false&interim_results=true`, [
           "token",
           currentKey,
         ]);
@@ -979,62 +1285,124 @@ Do not include any text before or after the JSON. Do not use markdown code fence
         };
 
         socket.onmessage = (message) => {
-          if (isThinkingRef.current || isSpeakingRef.current) return;
-
           const received = JSON.parse(message.data);
           const transcript = received.channel?.alternatives[0]?.transcript;
 
-          if (transcript) {
-            if (isThinkingRef.current || isSpeakingRef.current) {
-              utteranceRef.current = "";
-              return;
-            }
+          if (!transcript && !received.speech_final) return;
 
+          // Interruption: If AI is speaking or thinking and user speaks, stop AI immediately
+          if (transcript && transcript.trim().length > 0) {
+            if (isSpeakingRef.current || isPlayingAudioRef.current) {
+              const wasSpeaking = isSpeakingRef.current || isPlayingAudioRef.current;
+              stopAiSpeaking();
+              // ChatGPT-style: acknowledge the barge-in with a quick reactive sound
+              if (wasSpeaking && Math.random() < 0.4) {
+                setTimeout(() => playBackchannel(Math.random() < 0.5 ? "Hmm?" : "Oh?"), 120);
+              }
+            } else if (isThinkingRef.current) {
+              stopAiSpeaking();
+            }
+          }
+
+          if (transcript) {
             if (received.is_final) {
               utteranceRef.current += transcript + " ";
+              setFinalizedTranscript(utteranceRef.current);
+              setLiveInterimText("");
+              // ChatGPT-style reactive backchannel while the user talks
+              maybeBackchannel(transcript, true);
             } else {
               setLiveInterimText(transcript);
             }
 
-            if (silenceTimeoutRef.current) clearTimeout(silenceTimeoutRef.current);
-            silenceTimeoutRef.current = setTimeout(() => {
-              if (utteranceRef.current.trim().length > 0 && !isThinkingRef.current && !isSpeakingRef.current) {
-                const finalUtterance = utteranceRef.current.trim();
-                utteranceRef.current = "";
-                setFinalizedTranscript("");
-                setLiveInterimText("");
+            const currentText = (utteranceRef.current + (received.is_final ? "" : transcript)).trim();
 
-                if (modeRef.current === "mock") {
+            if (modeRef.current === "mock") {
+              if (silenceTimeoutRef.current) clearTimeout(silenceTimeoutRef.current);
+              silenceTimeoutRef.current = setTimeout(() => {
+                if (utteranceRef.current.trim().length > 0) {
+                  const finalUtterance = utteranceRef.current.trim();
+                  utteranceRef.current = "";
+                  setFinalizedTranscript("");
+                  setLiveInterimText("");
                   const p = mockPhaseRef.current;
                   if (p.endsWith("_speak")) {
                     setMessages(prev => [...prev, { role: "user" as const, content: finalUtterance }]);
                   }
-                } else if (handleUserMessageRef.current) {
-                  handleUserMessageRef.current(finalUtterance);
                 }
-              }
-            }, 2000);
-          }
-
-          if (received.speech_final && utteranceRef.current.trim().length > 0) {
-            if (silenceTimeoutRef.current) clearTimeout(silenceTimeoutRef.current);
-            if (isThinkingRef.current || isSpeakingRef.current) {
-              utteranceRef.current = "";
+              }, 2000);
               return;
             }
 
-            const finalUtterance = utteranceRef.current.trim();
-            utteranceRef.current = "";
-            setFinalizedTranscript("");
-            setLiveInterimText("");
+            // PRACTICE MODE VAD TIMERS
+            // Reset active timers on new incoming speech
+            if (turnBufferTimeoutRef.current) clearTimeout(turnBufferTimeoutRef.current);
+            if (extendedSilenceTimeoutRef.current) clearTimeout(extendedSilenceTimeoutRef.current);
 
+            // Determine if user has finished sentence vs hesitating mid-thought
+            const endsWithHesitation = /\b(and|or|but|because|so|like|um|uh|well|er|mean|if|that|which|when|to|with)\s*$/i.test(currentText);
+            const endsWithPunctuation = /[.!?]+$/.test(currentText);
+            const isFinishedSentence = endsWithPunctuation && !endsWithHesitation && currentText.split(/\s+/).length >= 2;
+
+            if (isFinishedSentence) {
+              // 1. Initial Turn Buffer: 2 to 3 seconds (2.5s)
+              setUserSpeakingState("speaking");
+              turnBufferTimeoutRef.current = setTimeout(() => {
+                if (!isThinkingRef.current && !isSpeakingRef.current && utteranceRef.current.trim().length > 0) {
+                  const finalUtterance = utteranceRef.current.trim();
+                  utteranceRef.current = "";
+                  setFinalizedTranscript("");
+                  setLiveInterimText("");
+                  setUserSpeakingState("idle");
+                  if (extendedSilenceTimeoutRef.current) clearTimeout(extendedSilenceTimeoutRef.current);
+                  if (handleUserMessageRef.current) {
+                    handleUserMessageRef.current(finalUtterance);
+                  }
+                }
+              }, 2500); // 2.5s Initial Turn Buffer
+
+              // 2. Hesitation / Extended silence ceiling fallback
+              extendedSilenceTimeoutRef.current = setTimeout(() => {
+                if (!isThinkingRef.current && !isSpeakingRef.current && utteranceRef.current.trim().length > 0) {
+                  const finalUtterance = utteranceRef.current.trim();
+                  utteranceRef.current = "";
+                  setFinalizedTranscript("");
+                  setLiveInterimText("");
+                  setUserSpeakingState("idle");
+                  if (handleUserMessageRef.current) {
+                    handleUserMessageRef.current(finalUtterance, undefined, false, true);
+                  }
+                }
+              }, 10000);
+            } else {
+              // 2. Hesitation & Extended Silence Timeout (Max 10 seconds):
+              // User pauses mid-thought, hesitates, or forgets words
+              setUserSpeakingState("hesitating");
+              extendedSilenceTimeoutRef.current = setTimeout(() => {
+                if (!isThinkingRef.current && !isSpeakingRef.current && isRecordingRef.current) {
+                  const finalUtterance = utteranceRef.current.trim();
+                  utteranceRef.current = "";
+                  setFinalizedTranscript("");
+                  setLiveInterimText("");
+                  setUserSpeakingState("idle");
+                  if (handleUserMessageRef.current) {
+                    handleUserMessageRef.current(finalUtterance, undefined, false, true);
+                  }
+                }
+              }, 10000); // 10s Max silence wait time
+            }
+          }
+
+          if (received.speech_final && utteranceRef.current.trim().length > 0) {
             if (modeRef.current === "mock") {
+              const finalUtterance = utteranceRef.current.trim();
+              utteranceRef.current = "";
+              setFinalizedTranscript("");
+              setLiveInterimText("");
               const p = mockPhaseRef.current;
               if (p.endsWith("_speak")) {
                 setMessages(prev => [...prev, { role: "user" as const, content: finalUtterance }]);
               }
-            } else if (handleUserMessageRef.current) {
-              handleUserMessageRef.current(finalUtterance);
             }
           }
         };
@@ -1058,6 +1426,48 @@ Do not include any text before or after the JSON. Do not use markdown code fence
       setMicReadyState(stream.getTracks()[0].readyState);
       requestAnimationFrame(updateVolume);
 
+      // Start Microsoft Azure Cognitive Speech Pronunciation Assessment
+      azureSpeechInstance.startPronunciationAssessment({
+        onInterim: (text) => {
+          if (sttEngineRef.current === "azure") {
+            setLiveInterimText(text);
+          }
+        },
+        onRecognized: (res) => {
+          // Collect word scores for the CURRENT user turn (attached to the transcript bubble)
+          azureTurnWordsRef.current = [...azureTurnWordsRef.current, ...res.words].slice(-16);
+          azureTurnFluencyRef.current = res.fluencyScore;
+          azureTurnAccuracyRef.current = res.accuracyScore;
+
+          setAzurePronStats((prev) => {
+            const nextCount = prev.count + 1;
+            return {
+              count: nextCount,
+              avgPron: Math.round((prev.avgPron * prev.count + res.pronScore) / nextCount),
+              avgFluency: Math.round((prev.avgFluency * prev.count + res.fluencyScore) / nextCount),
+              avgAccuracy: Math.round((prev.avgAccuracy * prev.count + res.accuracyScore) / nextCount),
+              avgProsody: res.prosodyScore ? Math.round((prev.avgProsody * prev.count + res.prosodyScore) / nextCount) : prev.avgProsody,
+              lastWords: res.words,
+              lastTranscript: res.transcript,
+            };
+          });
+
+          if (sttEngineRef.current === "azure" && res.transcript.trim()) {
+            if (isSpeakingRef.current || isThinkingRef.current || isPlayingAudioRef.current) {
+              stopAiSpeaking();
+            }
+            utteranceRef.current += res.transcript + " ";
+            setFinalizedTranscript(utteranceRef.current);
+            setLiveInterimText("");
+          }
+        },
+        onError: (err) => {
+          console.warn("Azure Speech notification:", err);
+        },
+      });
+
+      ensureBackchannelClips();
+
       connectDeepgram();
     } catch (error) {
       console.error("Error accessing microphone", error);
@@ -1065,18 +1475,36 @@ Do not include any text before or after the JSON. Do not use markdown code fence
     }
   };
 
+  const handleStartPracticeDirectly = async () => {
+    setMode("practice");
+    await startSession();
+  };
+
   const stopSession = () => {
+    stopAiSpeaking();
+    azureSpeechInstance.stop();
     if (failsafeIntervalRef.current) clearInterval(failsafeIntervalRef.current);
     if (silenceTimeoutRef.current) clearTimeout(silenceTimeoutRef.current);
+    if (turnBufferTimeoutRef.current) clearTimeout(turnBufferTimeoutRef.current);
+    if (extendedSilenceTimeoutRef.current) clearTimeout(extendedSilenceTimeoutRef.current);
+    setUserSpeakingState("idle");
     if (mediaRecorderRef.current) {
-      mediaRecorderRef.current.stop();
-      mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
+      try {
+        if (mediaRecorderRef.current.state !== "inactive") {
+          mediaRecorderRef.current.stop();
+        }
+        mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
+      } catch (e) {}
     }
     if (socketRef.current) {
-      socketRef.current.close();
+      try {
+        socketRef.current.close();
+      } catch (e) {}
     }
     if (audioRef.current) {
-      audioRef.current.pause();
+      try {
+        audioRef.current.pause();
+      } catch (e) {}
     }
     setIsRecording(false);
     isRecordingRef.current = false;
@@ -1116,7 +1544,7 @@ Do not include any text before or after the JSON. Do not use markdown code fence
 
     try {
       const history = JSON.parse(localStorage.getItem("speaking_practice_history") || "[]");
-      history.push({ stats, topic: practiceTopic, transcript: messagesRef.current });
+      history.push({ stats, topic: "Erkin Mashq (Free Practice)", transcript: messagesRef.current });
       localStorage.setItem("speaking_practice_history", JSON.stringify(history));
     } catch (e) { }
 
@@ -1179,7 +1607,7 @@ Do not include any text before or after the JSON. Do not use markdown code fence
           <div className="grid md:grid-cols-2 gap-6">
             <div 
               className="paper-box p-7 bg-[var(--paper-card)] flex flex-col justify-between hover:translate-x-1 hover:-translate-y-1 transition-all cursor-pointer group"
-              onClick={() => setMode("practice_setup")}
+              onClick={handleStartPracticeDirectly}
             >
               <div>
                 <div className="w-14 h-14 rounded-2xl bg-[var(--paper-y)] border-3 border-[var(--paper-ink)] flex items-center justify-center mb-5 shadow-[3px_3px_0_var(--paper-ink)] group-hover:scale-105 transition-transform">
@@ -1190,11 +1618,15 @@ Do not include any text before or after the JSON. Do not use markdown code fence
                 </div>
                 <h2 className="text-2xl font-black text-[var(--paper-ink)] mb-2">Erkin Mashq (Practice)</h2>
                 <p className="text-xs font-bold text-[var(--paper-mut)] leading-relaxed mb-6">
-                  AI suhbatdosh bilan xohlagan mavzuda erkin gaplashing. Jonli grammatika tavsiyalari va so'z tezligi tahlili beriladi.
+                  AI suhbatdosh bilan to'g'ridan-to'g'ri jonli gaplashing. Sozlamalarsiz tezkor start, tabiiy muloqot va real vaqtda audio tahlil.
                 </p>
               </div>
               <button 
                 type="button" 
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleStartPracticeDirectly();
+                }}
                 className="paper-btn paper-btn-p w-full py-3 font-black text-sm flex items-center justify-center gap-2"
               >
                 <span>Mashqni Boshlash</span>
@@ -1224,108 +1656,6 @@ Do not include any text before or after the JSON. Do not use markdown code fence
               >
                 <span>Mock Testni Boshlash</span>
                 <span>→</span>
-              </button>
-            </div>
-          </div>
-        </main>
-      </div>
-    );
-  }
-
-  if (mode === "practice_setup") {
-    return (
-      <div className="reading-paper-container min-h-screen flex flex-col bg-[var(--paper)] text-[var(--paper-ink)]">
-        <header className="sticky top-0 z-40 bg-[var(--paper)] border-b-3 border-[var(--paper-ink)] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMode("selection")}
-              className="paper-btn paper-btn-out paper-btn-sm h-9 w-9 p-0 flex items-center justify-center font-black"
-            >
-              ←
-            </button>
-            <span className="font-black text-lg text-[var(--paper-ink)]">Mashq Sozlamalari</span>
-          </div>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="paper-btn paper-btn-out paper-btn-sm h-9 w-9 p-0"
-          >
-            {theme === "dark" ? "☀️" : "🌙"}
-          </button>
-        </header>
-
-        <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-2xl w-full mx-auto flex flex-col justify-center my-auto">
-          <div className="paper-box p-6 sm:p-8 bg-[var(--paper-card)] space-y-6">
-            <div>
-              <span className="paper-badge paper-badge-yellow text-xs font-black mb-2">
-                Qadam 1 / 2
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-black text-[var(--paper-ink)]">Mashq Sozlamalari</h2>
-              <p className="text-xs font-bold text-[var(--paper-mut)] mt-1">
-                Suhbat tezligi va mavzuni tanlang
-              </p>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-black uppercase tracking-wider text-[var(--paper-mut)] mb-2">
-                  Suhbat Tezligi
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setPracticeDifficulty("natural")}
-                    className={`paper-btn font-black text-sm py-2.5 ${
-                      practiceDifficulty === "natural" ? "paper-btn-p" : "paper-btn-out"
-                    }`}
-                  >
-                    Tabiiy Tezlik
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPracticeDifficulty("slow")}
-                    className={`paper-btn font-black text-sm py-2.5 ${
-                      practiceDifficulty === "slow" ? "paper-btn-p" : "paper-btn-out"
-                    }`}
-                  >
-                    Sekin va Sodda
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-black uppercase tracking-wider text-[var(--paper-mut)] mb-2">
-                  Mavzu yoki Rolli O'yin
-                </label>
-                <input
-                  type="text"
-                  value={practiceTopic}
-                  onChange={e => setPracticeTopic(e.target.value)}
-                  placeholder="Masalan: Travel, Hobbies, Job Interview..."
-                  className="w-full p-3 rounded-xl border-2 border-[var(--paper-ink)] bg-[var(--paper)] text-[var(--paper-ink)] font-bold text-sm focus:outline-none focus:shadow-[2px_2px_0_var(--paper-ink)]"
-                />
-                <div className="flex flex-wrap gap-2 mt-3">
-                  {["Travel", "Technology", "Ordering at a restaurant", "Job interview", "Self-introduction"].map(t => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setPracticeTopic(t)}
-                      className="px-2.5 py-1 rounded-lg bg-[var(--paper)] text-[var(--paper-ink)] border-2 border-[var(--paper-ink)] text-xs font-black hover:bg-[var(--paper-y)] transition-colors shadow-[1px_1px_0_var(--paper-ink)]"
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <button 
-                type="button"
-                onClick={() => setMode("practice")}
-                className="paper-btn paper-btn-p w-full py-3.5 font-black text-base flex items-center justify-center gap-2 mt-2"
-              >
-                <BilimIcon name="play" size={18} />
-                <span>Mashqni Boshlash</span>
               </button>
             </div>
           </div>
@@ -1732,10 +2062,10 @@ Do not include any text before or after the JSON. Do not use markdown code fence
             type="button"
             onClick={() => {
               if (isRecording) stopSession();
-              onNavigate("dashboard");
+              setMode("selection");
             }}
             className="paper-btn paper-btn-out paper-btn-sm h-9 w-9 p-0 flex items-center justify-center font-black"
-            title="Dashboardga qaytish"
+            title="Tanlovga qaytish"
           >
             ←
           </button>
@@ -1743,7 +2073,7 @@ Do not include any text before or after the JSON. Do not use markdown code fence
           <div
             onClick={() => {
               if (isRecording) stopSession();
-              onNavigate("dashboard");
+              setMode("selection");
             }}
             className="flex items-center gap-2 cursor-pointer select-none group"
           >
@@ -1753,7 +2083,7 @@ Do not include any text before or after the JSON. Do not use markdown code fence
                 Mock<span className="text-[var(--paper-o)]">Ai</span>
               </span>
               <span className="text-[10px] font-black uppercase tracking-wider text-[var(--paper-mut)] -mt-1">
-                {mode === "practice" ? "Practice Mode" : "CEFR Mock Test"}
+                {mode === "practice" ? "Erkin Mashq" : "CEFR Mock Test"}
               </span>
             </div>
           </div>
@@ -1783,6 +2113,20 @@ Do not include any text before or after the JSON. Do not use markdown code fence
                   <option key={v.id} value={v.id}>{v.name}</option>
                 ))}
               </select>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = sttEngine === "azure" ? "deepgram" : "azure";
+                  setSttEngine(next);
+                }}
+                className={`paper-btn paper-btn-sm text-[11px] font-black px-2.5 py-1.5 flex items-center gap-1 border-2 border-[var(--paper-ink)] shadow-[2px_2px_0_var(--paper-ink)] cursor-pointer ${
+                  sttEngine === "azure" ? "bg-[#b6ef88] text-[#1a1a1a]" : "bg-white"
+                }`}
+                title="Ovozni aniqlash dvigatelini almashtirish: Azure Cognitive Speech yoki Deepgram"
+              >
+                <span>{sttEngine === "azure" ? "🎙️ Azure Speech" : "⚡ Deepgram"}</span>
+              </button>
             </div>
           )}
 
@@ -2007,6 +2351,104 @@ Do not include any text before or after the JSON. Do not use markdown code fence
             />
           </div>
 
+          {/* Turn-Taking & AI Coach Status Indicator */}
+          <div className="relative z-20 flex flex-col items-center gap-2 mb-6">
+            <div className="flex items-center gap-2.5 px-5 py-2.5 rounded-full border-3 border-[var(--paper-ink)] bg-[var(--paper-card)] shadow-[4px_4px_0_var(--paper-ink)] transition-all">
+              <span className={`w-3.5 h-3.5 rounded-full transition-colors ${
+                isSpeaking 
+                  ? 'bg-blue-500 animate-pulse' 
+                  : isThinking 
+                  ? 'bg-amber-500 animate-spin' 
+                  : userSpeakingState === 'hesitating'
+                  ? 'bg-purple-500 animate-pulse'
+                  : isRecording 
+                  ? 'bg-emerald-500 animate-pulse' 
+                  : 'bg-gray-400'
+              }`} />
+              <span className="text-sm font-black text-[var(--paper-ink)] tracking-wide">
+                {isThinking 
+                  ? "Alex o'ylamoqda..." 
+                  : isSpeaking 
+                  ? "Alex gapirmoqda..." 
+                  : userSpeakingState === 'hesitating'
+                  ? "Sizni tinglamoqda... (Fikringizni bemalol davom ettiring)"
+                  : userSpeakingState === 'speaking'
+                  ? "Sizni tinglamoqda..."
+                  : isRecording
+                  ? "Sizni tinglamoqda... (Gapiring)"
+                  : "Suhbat to'xtatilgan"}
+              </span>
+            </div>
+            {mode === "practice" && isRecording && (
+              <div className="flex items-center gap-1.5 px-3 py-1 rounded-full border-2 border-[var(--paper-ink)] bg-[var(--paper-card)] shadow-[2px_2px_0_var(--paper-ink)]">
+                <BilimIcon name="trend" size={12} />
+                <span className="text-[10px] font-black uppercase tracking-wider text-[var(--paper-ink)]">
+                  Daraja {difficulty}/5 · {DIFFICULTY_LEVELS[difficulty - 1].label}
+                </span>
+              </div>
+            )}
+            {isRecording && !isSpeaking && !isThinking && (
+              <span className="text-[11px] font-bold text-[var(--paper-mut)] bg-[var(--paper)]/85 px-3 py-1 rounded-md border border-[var(--paper-ink)]/20 shadow-sm">
+                🎙️ Jonli muloqot • Istalgan vaqtda gapiring yoki to'xtang
+              </span>
+            )}
+
+            {/* Azure Speech Pronunciation Diagnostics Bar */}
+            {azurePronStats.count > 0 && (
+              <div className="flex flex-col items-center gap-2 p-3 rounded-2xl border-3 border-[var(--paper-ink)] bg-[var(--paper-card)] shadow-[4px_4px_0_var(--paper-ink)] max-w-xl w-full animate-in fade-in duration-300">
+                <div className="flex items-center justify-between w-full pb-1 border-b border-dashed border-[var(--paper-ink)]/20 text-xs font-black">
+                  <span className="flex items-center gap-1.5 text-[var(--paper-ink)]">
+                    <BilimIcon name="sparkles" size={14} />
+                    <span>Azure Speech Ovoz Diagnostikasi</span>
+                  </span>
+                  <span className="text-[10px] uppercase font-bold text-[var(--paper-mut)]">
+                    Real-vaqt tahlili
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full text-center">
+                  <div className="p-1.5 rounded-lg bg-[var(--paper)] border border-[var(--paper-ink)]">
+                    <span className="text-[10px] font-bold text-[var(--paper-mut)] block">🎯 Talaffuz</span>
+                    <span className="text-sm font-black text-[var(--paper-ink)]">{azurePronStats.avgPron}%</span>
+                  </div>
+                  <div className="p-1.5 rounded-lg bg-[var(--paper)] border border-[var(--paper-ink)]">
+                    <span className="text-[10px] font-bold text-[var(--paper-mut)] block">⚡ Ravonlik</span>
+                    <span className="text-sm font-black text-[var(--paper-ink)]">{azurePronStats.avgFluency}%</span>
+                  </div>
+                  <div className="p-1.5 rounded-lg bg-[var(--paper)] border border-[var(--paper-ink)]">
+                    <span className="text-[10px] font-bold text-[var(--paper-mut)] block">🎶 Aksent</span>
+                    <span className="text-sm font-black text-[var(--paper-ink)]">{azurePronStats.avgProsody}%</span>
+                  </div>
+                  <div className="p-1.5 rounded-lg bg-[var(--paper)] border border-[var(--paper-ink)]">
+                    <span className="text-[10px] font-bold text-[var(--paper-mut)] block">🔤 Aniqlik</span>
+                    <span className="text-sm font-black text-[var(--paper-ink)]">{azurePronStats.avgAccuracy}%</span>
+                  </div>
+                </div>
+
+                {/* Word level details */}
+                {azurePronStats.lastWords && azurePronStats.lastWords.length > 0 && (
+                  <div className="w-full flex flex-wrap gap-1 items-center justify-center pt-1">
+                    {azurePronStats.lastWords.slice(0, 10).map((w, i) => (
+                      <span
+                        key={i}
+                        className={`text-[11px] font-black px-1.5 py-0.5 rounded border ${
+                          w.accuracyScore >= 80
+                            ? "bg-emerald-100 text-emerald-800 border-emerald-400"
+                            : w.accuracyScore >= 50
+                            ? "bg-amber-100 text-amber-800 border-amber-400"
+                            : "bg-rose-100 text-rose-800 border-rose-400"
+                        }`}
+                        title={`Aniqlik: ${w.accuracyScore}% ${w.errorType && w.errorType !== 'None' ? `(${w.errorType})` : ''}`}
+                      >
+                        {w.word}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           {teleprompterItems.length > 0 && (
             <div className="absolute bottom-32 left-0 right-0 z-20 flex justify-center pointer-events-none px-6">
               <Teleprompter items={teleprompterItems} />
@@ -2022,13 +2464,13 @@ Do not include any text before or after the JSON. Do not use markdown code fence
                 className="paper-btn paper-btn-p px-10 py-4 text-lg font-black flex items-center gap-3 shadow-[6px_6px_0_var(--paper-ink)]"
               >
                 <BilimIcon name="mic" size={24} />
-                <span>Suhbatni Boshlash</span>
+                <span>Suhbatni Qayta Boshlash</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={finishPractice}
-                className="paper-btn font-black text-base px-8 py-3.5 bg-[var(--paper-r)] text-white flex items-center gap-2 shadow-[6px_6px_0_var(--paper-ink)]"
+                className="paper-btn font-black text-base px-8 py-3.5 bg-[var(--paper-r)] text-white flex items-center gap-2 shadow-[6px_6px_0_var(--paper-ink)] hover:scale-105 transition-transform"
               >
                 <Square className="w-5 h-5 fill-white" />
                 <span>Suhbatni To'xtatish</span>
@@ -2061,29 +2503,61 @@ Do not include any text before or after the JSON. Do not use markdown code fence
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-3.5">
-          {messages.filter(m => m.role !== "tool" && (m.role !== "assistant" || m.content)).map((msg, idx) => (
+          {messages
+            .filter(m => m.role !== "tool" && !m.content?.startsWith("[System notification:") && (m.role !== "assistant" || m.content))
+            .map((msg, idx) => (
             <div key={idx} className={`flex gap-2.5 ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
               {msg.role === "assistant" && (
-                <div className="w-8 h-8 rounded-xl bg-[var(--paper-y)] border-2 border-[var(--paper-ink)] flex items-center justify-center shrink-0 text-sm font-black shadow-[2px_2px_0_var(--paper-ink)]">
-                  🤖
+                <div className="w-8 h-8 rounded-xl bg-[var(--paper-y)] border-2 border-[var(--paper-ink)] flex items-center justify-center shrink-0 shadow-[2px_2px_0_var(--paper-ink)]">
+                  <BilimIcon name="sparkles" size={15} />
                 </div>
               )}
-              <div className={`paper-box p-3.5 max-w-[85%] text-xs font-semibold ${msg.role === "user"
-                  ? "bg-[var(--paper-y)] text-[var(--paper-on)]"
-                  : "bg-[var(--paper-card)] text-[var(--paper-ink)]"
-                }`}>
-                <p className="leading-relaxed">
-                  {msg.content.replace(/<function[^>]*>.*?<\/function>/gs, "")}
-                </p>
+              <div className={`flex flex-col items-stretch ${msg.role === "user" ? "items-end" : ""} max-w-[85%]`}>
+                <div className={`paper-box p-3.5 text-xs font-semibold ${msg.role === "user"
+                    ? "bg-[var(--paper-y)] text-[var(--paper-on)]"
+                    : "bg-[var(--paper-card)] text-[var(--paper-ink)]"
+                  }`}>
+                  <p className="leading-relaxed">
+                    {msg.content.replace(/<function[^>]*>.*?<\/function>/gs, "")}
+                  </p>
+                </div>
+
+                {/* Word-level pronunciation badges (Azure, 3-range) */}
+                {msg.role === "user" && msg.pronWords && msg.pronWords.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1 justify-end max-w-full">
+                    {msg.pronWords.map((w, wi) => (
+                      <span
+                        key={wi}
+                        title={`Aniqlik: ${w.accuracyScore}%${w.errorType && w.errorType !== "None" ? ` · ${w.errorType}` : ""}${
+                          w.phonemes && w.phonemes.length
+                            ? `\nFonemalar: ${w.phonemes.map(p => `${p.phoneme} ${p.accuracyScore}%`).join(", ")}`
+                            : ""
+                        }`}
+                        className={`text-[10px] font-black px-1.5 py-0.5 rounded-md border-2 cursor-default ${
+                          w.accuracyScore >= 80
+                            ? "bg-[#b6ef88] text-[#1a1a1a] border-[var(--paper-ink)]"
+                            : w.accuracyScore >= 50
+                            ? "bg-[#ffd84d] text-[#1a1a1a] border-[var(--paper-ink)]"
+                            : "bg-[#ff9a90] text-[#1a1a1a] border-[var(--paper-ink)]"
+                        }`}
+                      >
+                        {w.word}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Tutor feedback pill (image-3 style) */}
                 {msg.feedback && (
-                  <div className="mt-2 text-[11px] bg-white/60 dark:bg-black/20 p-2 rounded-lg border border-[var(--paper-ink)] italic text-[var(--paper-ink)] font-bold">
-                    💡 {msg.feedback}
+                  <div className="mt-1.5 max-w-full inline-flex items-center gap-1.5 text-[11px] font-bold italic text-[var(--paper-ink)] bg-[var(--paper-card)] border-2 border-[var(--paper-ink)] rounded-full px-3 py-1 shadow-[2px_2px_0_var(--paper-ink)]">
+                    <BilimIcon name="bulb" size={12} className="shrink-0" />
+                    <span className="truncate">{msg.feedback}</span>
                   </div>
                 )}
               </div>
               {msg.role === "user" && (
-                <div className="w-8 h-8 rounded-xl bg-[var(--paper-o)] text-white border-2 border-[var(--paper-ink)] flex items-center justify-center shrink-0 text-sm font-black shadow-[2px_2px_0_var(--paper-ink)]">
-                  👤
+                <div className="w-8 h-8 rounded-xl bg-[var(--paper-o)] text-white border-2 border-[var(--paper-ink)] flex items-center justify-center shrink-0 shadow-[2px_2px_0_var(--paper-ink)]">
+                  <BilimIcon name="user" size={15} />
                 </div>
               )}
             </div>

@@ -6,15 +6,15 @@ import { AvatarCharacter, AvatarId } from "../components/AvatarCharacter";
 
 export default function Login() {
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [email, setEmail] = useState("sarvarumrzaqov@gmail.com");
-  const [password, setPassword] = useState("••••••••");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [fullName, setFullName] = useState("");
   const [gender, setGender] = useState<"male" | "female" | null>(null);
   const [selectedAvatar, setSelectedAvatar] = useState<AvatarId | null>(null);
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [savedProfiles] = useState<UserProfileData[]>(() => getSavedProfiles());
@@ -53,6 +53,7 @@ export default function Login() {
         targetLevel: "B2",
         gender: gender || "male",
         avatarId: selectedAvatar || "jasur",
+        remember: rememberMe,
       });
       setLoading(false);
     }, 150);
@@ -77,6 +78,7 @@ export default function Login() {
         targetLevel: "B2",
         gender: gender || "male",
         avatarId: selectedAvatar || (gender === "female" ? "madina" : "jasur"),
+        remember: rememberMe,
       });
       setLoading(false);
     }, 150);

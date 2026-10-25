@@ -50,7 +50,7 @@ const Teleprompter = ({ items }: TeleprompterProps) => {
       el.setAttribute('data-animated-status', status || '');
       
       if (status === 'current') {
-        // Animate the current sentence words
+        // Animate the current sentence words (slight delay lets the old line clear first)
         const words = el.querySelectorAll('.word');
         gsap.fromTo(
           words,
@@ -60,25 +60,29 @@ const Teleprompter = ({ items }: TeleprompterProps) => {
             filter: 'blur(0px)',
             stagger: 0.3,
             duration: 0.4,
+            delay: 0.18,
             ease: 'power2.out'
           }
         );
-        
-        gsap.to(el, {
-          y: 0,
-          opacity: 1,
-          filter: 'blur(0px)',
-          duration: 0.6,
-          ease: 'power2.out'
-        });
+
+        gsap.fromTo(el,
+          { y: 14, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            filter: 'blur(0px)',
+            duration: 0.45,
+            delay: 0.18,
+            ease: 'power2.out'
+          });
       } else if (status === 'past') {
-        // Move up slightly, blur, and fade out
+        // Clear the old line FAST so it never stacks on top of the new one
         gsap.to(el, {
-          y: -20,
+          y: -26,
           opacity: 0,
           filter: 'blur(4px)',
-          duration: 1.0,
-          ease: 'power2.out'
+          duration: 0.32,
+          ease: 'power1.out'
         });
       } else if (status === 'future') {
         // Future sentences sit below, blurry and low opacity

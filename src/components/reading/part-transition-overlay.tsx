@@ -114,10 +114,7 @@ export function PartTransitionOverlay({
             </span>
           </div>
 
-          {/* Cheering Footnote */}
-          <div className="relative z-10 pt-1 text-xs sm:text-sm font-black text-[var(--paper-ink)] tracking-wide opacity-90">
-            ⚡ Zo'r ketmoqdasiz! Diqqatni jamlang va davom eting 💪
-          </div>
+
         </div>
       </div>
     </div>

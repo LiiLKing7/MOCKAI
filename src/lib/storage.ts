@@ -67,6 +67,22 @@ const AUTH_EVENT_KEY = "cefr_auth_change";
 
 export function getActiveUser(): UserProfileData | null {
   if (typeof window === "undefined") return null;
+  // Purge any legacy hardcoded test credentials
+  const legacyLocal = localStorage.getItem(STORAGE_KEYS.ACTIVE_USER);
+  if (legacyLocal && legacyLocal.includes("sarvarumrzaqov@gmail.com")) {
+    localStorage.removeItem(STORAGE_KEYS.ACTIVE_USER);
+  }
+
+  // Check sessionStorage first (session-only, zero leak across users)
+  const sessionRaw = sessionStorage.getItem(STORAGE_KEYS.ACTIVE_USER);
+  if (sessionRaw) {
+    try {
+      return JSON.parse(sessionRaw) as UserProfileData;
+    } catch {
+      // fallback
+    }
+  }
+
   const raw = localStorage.getItem(STORAGE_KEYS.ACTIVE_USER);
   if (!raw) return null;
   try {
@@ -77,13 +93,19 @@ export function getActiveUser(): UserProfileData | null {
   }
 }
 
-export function setActiveUser(user: UserProfileData | null): void {
+export function setActiveUser(user: UserProfileData | null, remember: boolean = false): void {
   if (typeof window === "undefined") return;
   if (user) {
-    localStorage.setItem(STORAGE_KEYS.ACTIVE_USER, JSON.stringify(user));
-    // Also save to profiles list
-    saveProfileToList(user);
+    if (remember) {
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_USER, JSON.stringify(user));
+      sessionStorage.removeItem(STORAGE_KEYS.ACTIVE_USER);
+      saveProfileToList(user);
+    } else {
+      sessionStorage.setItem(STORAGE_KEYS.ACTIVE_USER, JSON.stringify(user));
+      localStorage.removeItem(STORAGE_KEYS.ACTIVE_USER); // strictly remove from persistent storage
+    }
   } else {
+    sessionStorage.removeItem(STORAGE_KEYS.ACTIVE_USER);
     localStorage.removeItem(STORAGE_KEYS.ACTIVE_USER);
   }
   authEventEmitter.dispatchEvent(new CustomEvent(AUTH_EVENT_KEY, { detail: user }));
@@ -94,7 +116,9 @@ export function getSavedProfiles(): UserProfileData[] {
   const raw = localStorage.getItem(STORAGE_KEYS.SAVED_PROFILES);
   if (!raw) return [];
   try {
-    return JSON.parse(raw) as UserProfileData[];
+    const list = JSON.parse(raw) as UserProfileData[];
+    // Filter out any legacy hardcoded test email
+    return list.filter((p) => !p.email.includes("sarvarumrzaqov@gmail.com"));
   } catch {
     return [];
   }
@@ -118,6 +142,7 @@ export function loginUser({
   avatarUrl,
   avatarId,
   gender,
+  remember = false,
 }: {
   fullName: string;
   email?: string;
@@ -125,6 +150,7 @@ export function loginUser({
   avatarUrl?: string;
   avatarId?: "madina" | "dilnoza" | "jasur" | "sardor" | string;
   gender?: "female" | "male";
+  remember?: boolean;
 }): UserProfileData {
   const sanitizedName = fullName.trim() || "Student";
   const userEmail = email?.trim() || `${sanitizedName.toLowerCase().replace(/\s+/g, ".")}@local.cefr`;
@@ -160,7 +186,7 @@ export function loginUser({
         updatedAt: now,
       };
 
-  setActiveUser(user);
+  setActiveUser(user, remember);
   return user;
 }
 

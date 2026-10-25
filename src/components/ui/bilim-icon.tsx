@@ -139,6 +139,111 @@ export const ICON_DEFINITIONS: Record<string, { name: string; colors: string; sv
     colors: "bgo",
     svg: `<rect class="a" x="6" y="26" width="10" height="17" rx="3"/><rect class="b" x="19" y="15" width="10" height="28" rx="3"/><rect class="c" x="32" y="5" width="10" height="38" rx="3"/>`,
   },
+  headphones: {
+    name: "Quloqchin",
+    colors: "b",
+    svg: `<path class="d" style="stroke-width:5px" d="M10.5 30v-6a13.5 13.5 0 0 1 27 0v6"/><rect class="a" x="4.5" y="26" width="11" height="16" rx="5"/><rect class="a" x="32.5" y="26" width="11" height="16" rx="5"/>`,
+  },
+  mic: {
+    name: "Mikrofon",
+    colors: "r",
+    svg: `<path class="d" d="M9 22c0 8 6 14 15 14s15-6 15-14M24 36v7M17 43h14"/><rect class="a" x="16" y="4" width="16" height="28" rx="8"/><path class="l" d="M21 12h6M21 19h6"/>`,
+  },
+  sparkles: {
+    name: "AI tahlil",
+    colors: "yo",
+    svg: `<path class="a" d="M22 5c1.5 9 5.5 13 14 14.5-8.5 1.5-12.5 5.5-14 14.5-1.5-9-5.5-13-14-14.5C16.5 18 20.5 14 22 5z"/><path class="b" d="M37 27c.7 4.5 2.5 6.5 7 7.2-4.5.7-6.3 2.7-7 7.2-.7-4.5-2.5-6.5-7-7.2 4.5-.7 6.3-2.7 7-7.2z"/><path class="b" d="M9 31c.5 3 1.8 4.3 4.8 4.8-3 .5-4.3 1.8-4.8 4.8-.5-3-1.8-4.3-4.8-4.8 3-.5 4.3-1.8 4.8-4.8z"/>`,
+  },
+  waveform: {
+    name: "To'lqin",
+    colors: "obp",
+    svg: `<rect class="a" x="4" y="19" width="6" height="10" rx="3"/><rect class="b" x="13" y="11" width="6" height="26" rx="3"/><rect class="c" x="22" y="4" width="6" height="40" rx="3"/><rect class="b" x="31" y="13" width="6" height="22" rx="3"/><rect class="a" x="40" y="19" width="6" height="10" rx="3"/>`,
+  },
+  filetext: {
+    name: "Hujjat",
+    colors: "wy",
+    svg: `<path class="a" d="M10 4h19l11 11v26a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z"/><path class="b" d="M29 4v8a3 3 0 0 0 3 3h8z"/><path class="l" d="M14 25h20M14 32h20M14 39h11"/>`,
+  },
+  spellcheck: {
+    name: "Imlo",
+    colors: "gw",
+    svg: `<rect class="b" x="4" y="6" width="40" height="30" rx="8"/><path class="l" d="M11 28l5-13 5 13M13 23h6M26 15v13M26 15h6a3.5 3.5 0 0 1 0 7h-6M26 22h7a3.5 3.5 0 0 1 0 7h-7"/><circle class="a" cx="35" cy="37" r="9"/><path class="l" d="M30.5 37l3.5 3.5 6-7.5"/>`,
+  },
+  translate: {
+    name: "Tarjima",
+    colors: "bw",
+    svg: `<path class="a" d="M7 5h20a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H16l-6 5v-5H7a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4z"/><path class="l" d="M10 21l5.5-12L21 21M12 17h7"/><path class="b" d="M21 20h20a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-3v5l-6-5H21a4 4 0 0 1-4-4V24a4 4 0 0 1 4-4z"/><path class="l" d="M24 28h14M31 26v2M26 38c4-2 7-5 8-10M27 30c1 4 4 7 8 8"/>`,
+  },
+  play: {
+    name: "Boshlash",
+    colors: "g",
+    svg: `<circle class="a" cx="24" cy="24" r="19"/><path class="dt" style="stroke-width:4px" d="M19 14.5 35 24 19 33.5z"/>`,
+  },
+  mockai: {
+    name: "MockAi logo",
+    colors: "ow",
+    svg: `<path class="a" d="M24 4c8.5 0 17 5.5 17 15.5 0 5.5-3.5 8.5-1.5 14C37 40 31 44 23.5 44 13 44 5 37 5 26 5 13 12 4 24 4z"/><path class="b" d="M24 12c1 7 4 10 11 12-7 2-10 5-11 12-1-7-4-10-11-12 7-2 10-5 11-12z"/>`,
+  },
+  filter: {
+    name: "Filtr",
+    colors: "ypb",
+    svg: `<path class="d" d="M6 13h36M6 24h36M6 35h36"/><circle class="a" cx="17" cy="13" r="5.5"/><circle class="b" cx="32" cy="24" r="5.5"/><circle class="c" cx="21" cy="35" r="5.5"/>`,
+  },
+  trend: {
+    name: "O'sish",
+    colors: "g",
+    svg: `<circle class="a" cx="24" cy="24" r="19"/><path class="l" d="M12 31l8-8 6 6 10-12M29 16h8v8"/>`,
+  },
+  volume: {
+    name: "Ovoz",
+    colors: "b",
+    svg: `<path class="a q" d="M6 18h8l10-9v30l-10-9H6z"/><path class="d" d="M31 17c3 4 3 10 0 14M37 12c6 7 6 17 0 24"/>`,
+  },
+  mute: {
+    name: "Ovozsiz",
+    colors: "n",
+    svg: `<path class="a q" d="M5 18h8l10-9v30l-10-9H5z"/><path class="d" d="M30 18l12 12M42 18L30 30"/>`,
+  },
+  stop: {
+    name: "To'xtatish",
+    colors: "r",
+    svg: `<circle class="a" cx="24" cy="24" r="19"/><rect class="dt" style="stroke-width:3px" x="16.5" y="16.5" width="15" height="15" rx="3"/>`,
+  },
+  lock: {
+    name: "Qulf",
+    colors: "y",
+    svg: `<path class="d" d="M16 22v-6a8 8 0 0 1 16 0v6"/><rect class="a" x="9" y="21" width="30" height="22" rx="6"/><circle class="dt" cx="24" cy="30" r="3.2"/><path class="l" d="M24 31v5"/>`,
+  },
+  replay: {
+    name: "Qaytadan",
+    colors: "b",
+    svg: `<path class="l" style="stroke-width:4px" d="M9 24a15 15 0 1 0 4.4-10.6L9 18"/><path class="l" style="stroke-width:4px" d="M9 7v11h11"/>`,
+  },
+  snow: {
+    name: "Qor",
+    colors: "b",
+    svg: `<path class="l" d="M24 5v38M7.5 14.5l33 19M40.5 14.5l-33 19"/><path class="l" d="M19 9l5 5 5-5M19 39l5-5 5 5"/>`,
+  },
+  heart: {
+    name: "Jon",
+    colors: "r",
+    svg: `<path class="a q" d="M24 41C10 31 5 24 5 16c0-6 4-10 9-10 4 0 8 2 10 6 2-4 6-6 10-6 5 0 9 4 9 10 0 8-5 15-19 25z"/><path class="l" d="M12 16c0-3 1-5 4-6"/>`,
+  },
+  puzzle: {
+    name: "Mantiq",
+    colors: "g",
+    svg: `<path class="a" d="M6 16h10a5 5 0 1 1 10 0h10v9a5 5 0 1 1 0 10v9H6z"/><circle class="b" cx="17" cy="31" r="3"/>`,
+  },
+  pie: {
+    name: "Doira",
+    colors: "bo",
+    svg: `<circle class="a" cx="22" cy="26" r="17"/><path class="b" d="M26 22V5A17 17 0 0 1 43 22z"/>`,
+  },
+  line: {
+    name: "Chiziqli",
+    colors: "b",
+    svg: `<rect class="a" x="5" y="5" width="38" height="38" rx="10"/><path class="l" d="M11 33l9-10 7 6 11-14"/><circle class="dt" cx="11" cy="33" r="2.5"/><circle class="dt" cx="20" cy="23" r="2.5"/><circle class="dt" cx="27" cy="29" r="2.5"/><circle class="dt" cx="38" cy="15" r="2.5"/>`,
+  },
 };
 
 export type BilimIconName = keyof typeof ICON_DEFINITIONS;

@@ -11,6 +11,7 @@ export interface AudioBlock {
 }
 
 export const voices = [
+  { id: 'flux-kelsey-en', name: 'Kelsey (Deepgram Flux · Expressive AI Female)' },
   { id: 'aura-asteria-en', name: 'Asteria (Female)' },
   { id: 'aura-luna-en', name: 'Luna (Female)' },
   { id: 'aura-stella-en', name: 'Stella (Female)' },
@@ -24,12 +25,63 @@ export const voices = [
   { id: 'aura-zeus-en', name: 'Zeus (Male)' },
 ];
 
-export async function fetchDeepgramAudio(text: string, voice: string, apiKey: string): Promise<ArrayBuffer> {
+export const ELEVENLABS_VOICES = [
+  { id: '9BWtsMINqrJLrRacOk9x', name: 'Aria (Ultra-realistic Expressive Female)' },
+  { id: '21m00Tcm4TlvDq8ikWAM', name: 'Rachel (Ultra-realistic Calm Female)' },
+  { id: 'EXAVITQu4vr4xnSDxMaL', name: 'Sarah (Ultra-realistic Articulate Female)' },
+  { id: 'pNInz6obpgDQGcFmaJgB', name: 'Adam (Ultra-realistic Charismatic Male)' },
+  { id: 'ErXwobaYiN019PkySvjV', name: 'Antoni (Ultra-realistic Friendly Male)' },
+  { id: 'JBFqnCBsd6RMkjVDRZzb', name: 'George (Ultra-realistic British Male)' },
+];
+
+export async function fetchElevenLabsAudio(
+  text: string,
+  voiceId: string,
+  apiKey: string,
+  modelId = 'eleven_multilingual_v2'
+): Promise<ArrayBuffer> {
+  if (!apiKey) {
+    throw new Error('ElevenLabs API key is required');
+  }
+
+  const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
+    method: 'POST',
+    headers: {
+      'xi-api-key': apiKey.trim(),
+      'Content-Type': 'application/json',
+      Accept: 'audio/mpeg',
+    },
+    body: JSON.stringify({
+      text,
+      model_id: modelId,
+      voice_settings: {
+        stability: 0.5,
+        similarity_boost: 0.85,
+        style: 0.2,
+        use_speaker_boost: true,
+      },
+    }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`ElevenLabs API error: ${response.status} - ${errorText}`);
+  }
+
+  return await response.arrayBuffer();
+}
+
+export async function fetchDeepgramAudio(text: string, voice: string, apiKey: string, expressivity = 2): Promise<ArrayBuffer> {
   if (!apiKey) {
     throw new Error('Deepgram API key is required');
   }
-  
-  const response = await fetch(`https://api.deepgram.com/v1/speak?model=${voice}`, {
+
+  const isFlux = voice.startsWith('flux-') || voice.includes('kelsey');
+  const endpoint = isFlux
+    ? `https://api.deepgram.com/v2/speak?model=${voice}&expressivity=${expressivity}`
+    : `https://api.deepgram.com/v1/speak?model=${voice}`;
+
+  const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
       'Authorization': `Token ${apiKey}`,

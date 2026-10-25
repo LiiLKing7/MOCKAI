@@ -9,9 +9,10 @@ import ListeningMaker from "./pages/ListeningMaker";
 import ListeningTest from "./pages/ListeningTest";
 import GrammarLesson from "./pages/GrammarLesson";
 import AvatarsPreview from "./pages/AvatarsPreview";
+import ReadingXrayGame from "./pages/ReadingXrayGame";
 import { VocabularyProvider } from "./lib/vocabulary-context";
 
-export type ViewState = "dashboard" | "reading" | "speaking" | "listening" | "listening-maker" | "profile" | "grammar" | "avatars";
+export type ViewState = "dashboard" | "reading" | "reading-xray" | "speaking" | "listening" | "listening-maker" | "profile" | "grammar" | "avatars" | "writing";
 
 export interface PageProps {
   onNavigate: (view: ViewState) => void;
@@ -55,7 +56,7 @@ export default function App() {
 
   return (
     <VocabularyProvider>
-      <div className="flex flex-col min-h-screen bg-background">
+      <div className={`flex flex-col bg-background ${currentView === "reading" ? "h-screen max-h-screen overflow-hidden" : "min-h-screen"}`}>
         {authLoading ? (
           <div className="min-h-screen flex items-center justify-center">
             <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" />
@@ -66,6 +67,7 @@ export default function App() {
           <>
             {currentView === "dashboard" && <Dashboard onNavigate={navigateTo} theme={theme} toggleTheme={toggleTheme} />}
             {currentView === "reading" && <ReadingTest onNavigate={navigateTo} theme={theme} toggleTheme={toggleTheme} />}
+            {currentView === "reading-xray" && <ReadingXrayGame onNavigate={navigateTo} theme={theme} toggleTheme={toggleTheme} />}
             {currentView === "speaking" && <SpeakingTest onNavigate={navigateTo} theme={theme} toggleTheme={toggleTheme} />}
             {currentView === "listening" && <ListeningTest onNavigate={navigateTo} theme={theme} toggleTheme={toggleTheme} />}
             {currentView === "listening-maker" && <ListeningMaker onNavigate={navigateTo} theme={theme} toggleTheme={toggleTheme} />}

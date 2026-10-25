@@ -25,9 +25,13 @@ export default async function handler(req: Request) {
       });
     }
 
-    const voiceModel = model || 'aura-asteria-en';
+    const voiceModel = model || 'flux-kelsey-en';
+    const isFlux = voiceModel.startsWith('flux-') || voiceModel.includes('kelsey');
+    const endpoint = isFlux
+      ? `https://api.deepgram.com/v2/speak?model=${voiceModel}&expressivity=2`
+      : `https://api.deepgram.com/v1/speak?model=${voiceModel}`;
 
-    const ttsRes = await fetch(`https://api.deepgram.com/v1/speak?model=${voiceModel}`, {
+    const ttsRes = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Authorization': `Token ${apiKey}`,

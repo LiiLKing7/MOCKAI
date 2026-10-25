@@ -6,6 +6,15 @@ export type BaseReadingPart = {
   taskType: PartTaskType;
   title: string;
   instructions: string;
+  icon?: string;
+};
+
+export const PART_ICON_MAP: Record<number, string> = {
+  1: "pencil",   // Bo'sh o'rinlarni to'ldirish (Gap Filling)
+  2: "target",   // Ko'p tomonlama moslashtirish (Multiple Matching)
+  3: "filetext", // Sarlavhalarni moslashtirish (Matching Headings)
+  4: "book",     // Katta matn tahlili va Tanlov (Multiple Choice & T/F/NG)
+  5: "search",   // Faktik tahlil va Qisqa javoblar (Short Answer & Analysis)
 };
 
 export type ShortTextMC = BaseReadingPart & {
@@ -120,7 +129,8 @@ export const readingTest1: ReadingPart[] = [
     id: "part-1",
     partNumber: 1,
     taskType: "inline-gap-fill",
-    title: "Reading - Part 1",
+    title: "Matn bo'shliqlarini to'ldirish (Gap Filling)",
+    icon: "pencil",
     instructions: "Exercise 1: The Mystery of Mars\n\nRead the text. Fill in each gap with ONE word.",
     textWithGaps: "Mars is the fourth planet from the Sun and is often called the Red Planet. The [GAP-1] is covered in iron oxide, which gives it a reddish appearance. Scientists have been studying Mars for many years, hoping to find signs of [GAP-2]. Although no living creatures have been discovered yet, there is evidence that [GAP-3] once flowed on the planet. Several rovers have been sent to explore the [GAP-4] and take photographs. In the future, humans might even build a [GAP-5] on Mars. However, surviving there will be difficult because the [GAP-6] is very thin and composed mostly of carbon dioxide.",
     questions: [
@@ -136,7 +146,8 @@ export const readingTest1: ReadingPart[] = [
     id: "part-2",
     partNumber: 2,
     taskType: "matching",
-    title: "Matching",
+    title: "Ko'p tomonlama moslashtirish (Multiple Matching)",
+    icon: "target",
     instructions: "Read the descriptions of five people and match them to the correct course (A-H).",
     people: [
       { id: "p1", description: "Maria wants to learn how to prepare healthy meals for her family. She is a beginner and is only free on Tuesday evenings." },
@@ -207,7 +218,8 @@ export const readingTest1: ReadingPart[] = [
     id: "part-3",
     partNumber: 3,
     taskType: "matching-headings",
-    title: "Reading - Part 3",
+    title: "Sarlavhalarni moslashtirish (Matching Headings)",
+    icon: "filetext",
     instructions: "Read the paragraphs and choose the correct heading for each paragraph. There are more headings than paragraphs, so you will not use all of them. You cannot use any heading more than once.",
     paragraphs: [
       { id: "p3-1", paragraphNumber: 1, text: "For centuries, coffee has been one of the world's most popular beverages. Legend has it that the energizing effects of the coffee bean were first discovered by an Ethiopian goat herder named Kaldi. He noticed that his goats became unusually energetic after eating berries from a certain tree. Curious, he tried the berries himself and experienced a similar surge of vitality." },
@@ -240,7 +252,8 @@ export const readingTest1: ReadingPart[] = [
     id: "part-4",
     partNumber: 4,
     taskType: "long-text-mc",
-    title: "THE MYSTERIES OF THE DEEP OCEAN",
+    title: "Katta matn tahlili va Tanlov (Multiple Choice & T/F/NG)",
+    icon: "book",
     instructions: "Read the following text for questions 21-29. For Q21-24 choose A, B, C, or D. For Q25-29 choose True, False, or Not Given.",
     passage: "For centuries, the ocean has fascinated humanity. While we have explored the highest peaks of the Himalayas and even sent humans to the moon, the deepest parts of our own planet's oceans remain largely unknown. In fact, scientists estimate that more than 80% of the ocean is unmapped, unobserved, and unexplored. The deep sea, characterized by extreme pressure, freezing temperatures, and complete darkness, is one of the most hostile environments on Earth.\n\nDespite these harsh conditions, the deep ocean is teeming with life. Creatures of the deep have evolved extraordinary adaptations to survive. Many deep-sea animals produce their own light through a chemical process called bioluminescence. This natural glow is used to attract prey, confuse predators, or find mates in the pitch-black waters. For example, the anglerfish uses a glowing lure dangling in front of its mouth to draw smaller fish directly into its jaws.\n\nExploring these depths requires highly specialized technology. Traditional submarines cannot withstand the immense pressure found thousands of meters below the surface. Instead, scientists use remotely operated vehicles (ROVs) and autonomous underwater vehicles (AUVs) equipped with high-definition cameras and robotic arms. These machines can collect samples and capture footage of species that have never been seen before by human eyes.\n\nOne of the most significant discoveries in the deep ocean was the identification of hydrothermal vents in the 1970s. These underwater hot springs spew mineral-rich water heated by the Earth's magma. To the astonishment of researchers, these vents support entire ecosystems that do not rely on sunlight. Instead of photosynthesis, bacteria use the chemicals from the vents to produce food, a process known as chemosynthesis. This discovery fundamentally changed our understanding of life, suggesting that organisms could potentially survive in similar extreme environments on other planets.\n\nHowever, the deep ocean is facing unprecedented threats. Deep-sea mining, pollution, and climate change are putting these fragile ecosystems at risk before we even fully understand them. Conservationists argue that we must establish strict regulations to protect these environments, as the deep sea plays a crucial role in regulating the Earth's climate and absorbing carbon dioxide.",
     questions: [
@@ -259,7 +272,8 @@ export const readingTest1: ReadingPart[] = [
     id: "part-5",
     partNumber: 5,
     taskType: "long-text-mc",
-    title: "WHITE STORKS BACK IN BRITAIN AFTER HUNDREDS OF YEARS",
+    title: "Faktik tahlil va Qisqa javoblar (Short Answer & Analysis)",
+    icon: "search",
     instructions: "Read the passage. For Q30-33 write ONE WORD or A NUMBER. For Q34-35 choose A, B, C or D.",
     passage: "White storks back in Britain after hundreds of years\n\nThese beautiful birds could be about to become a feature of the British landscape again. The last definitive record of a pair of white storks (a very tall bird) successfully breeding in Britain was in 1416, from a nest on St Giles Cathedral in Edinburgh. No one knows why storks disappeared from our shores. They often featured on the menus of medieval banquets so we might, quite simply, have consumed them all. But there could be a more ominous reason. Storks are migrants arriving after the end of Winter, nesting on rooftops and happily associating with humans, and because of this, they have long been a symbol of hope and new life. Yet their association with rebirth also meant they became a symbol of rebellion. Shortly after the restoration of King Charles II in 1660, while storks were rare but surviving, parliament debated putting greater effort into destroying them entirely for fear they might inspire republicanism. Today, fortunately, that notion has disappeared and the stork retains its association with new life, appearing on cards given to celebrate the arrival of a new child, as a bird carrying a baby in a sling held in its beak.\n\nSo, after such a long absence, there was great excitement when in April of this year a pair of white storks built an untidy nest of sticks in the top branches of a huge oak in the middle of our rewilding project at Knepp Estate in West Sussex. Drone footage, taken before the pair started sitting on them, showed three large eggs. The fact that they were infertile and did not hatch was not too disappointing. The pair are only four years old, and storks can live to over thirty, with their first attempts to breed often failing.\n\nProspects for next year are encouraging. These young storks are part of a project to return the species to Britain, inspired by reintroductions in European countries that more than three hundred have reached their target. Imported from Poland, they have spent the best part of three years in a six-acre pen with a group of other juveniles and several injured, non-flying adults, also from Poland. Other birds have already shown strong loyalty to the site. Two years ago, a young bird from Knepp flew across the Channel to France and, this summer, returned to its companions.\n\nIn the face of reports of unrelenting ecological loss (the UN estimates a million species are on the brink of extinction globally), the white stork's return is refreshing news. As tens of thousands of people demonstrate about the growing climate crisis and ecoanxiety besets us, these glimpses of restoration are important. Featuring the storks in BBC television's Springwatch in June, the ecologist Chris Packham described the project as \"imaginative, intelligent, progressive and practical\".\n\nAnd yet its path to restoration in the UK has not been smooth. Support from conservation bodies has been surprisingly difficult to obtain; some were hard-pressed with their own initiatives, while others were simply reluctant to stick their necks out. In addition, the committee of the Sussex Wildlife Trust raised doubts about the stork ever having been a British bird. They also had concerns that English-bred birds would migrate across the Channel, and feared that their messy nests and closeness to humans would cause a hazard - rubbish falling down people's chimneys.",
     questions: [

@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from "react";
-import { readingTest1, ReadingPart } from "@/data/reading-test-1";
+import { readingTest1, ReadingPart, PART_ICON_MAP } from "@/data/reading-test-1";
+import { READING_AI_EXPLANATIONS } from "@/data/reading-ai-explanations";
+import { AiQuestionReviewCard } from "@/components/reading/ai-review-card";
 import { ResultsSummary } from "@/components/reading/results-summary";
 import { PartTransitionOverlay } from "@/components/reading/part-transition-overlay";
 import { BilimIcon } from "@/components/ui/bilim-icon";
@@ -41,16 +43,28 @@ export default function ReadingTestPage({ onNavigate, theme, toggleTheme }: Page
   const currentIndex = parts.findIndex((p) => p.id === activeTab);
   const currentPart = parts[currentIndex] || parts[0];
 
-  // Calculate overall answered count
+  // Calculate overall answered count & correct count
   let totalQuestionsCount = 0;
   let answeredCount = 0;
+  let totalCorrectCount = 0;
   parts.forEach((p) => {
     const qList = (p as any).questions || [];
     totalQuestionsCount += qList.length;
     qList.forEach((q: any) => {
-      if (answers[q.id]?.trim()) answeredCount++;
+      const u = (answers[q.id] || "").trim().toLowerCase();
+      if (u) answeredCount++;
+      const expl = READING_AI_EXPLANATIONS[q.id];
+      const c = (expl?.correctAnswer || q.correctAnswer || "").trim().toLowerCase();
+      if (u && u === c) totalCorrectCount++;
     });
   });
+
+  const part1Questions = ["q1-1", "q1-2", "q1-3", "q1-4", "q1-5", "q1-6"];
+  const part1Score = part1Questions.filter((qId) => {
+    const u = (answers[qId] || "").trim().toLowerCase();
+    const c = (READING_AI_EXPLANATIONS[qId]?.correctAnswer || "").trim().toLowerCase();
+    return u !== "" && u === c;
+  }).length;
 
   const overallProgressPercentage =
     totalQuestionsCount > 0 ? Math.round((answeredCount / totalQuestionsCount) * 100) : 0;
@@ -147,6 +161,8 @@ export default function ReadingTestPage({ onNavigate, theme, toggleTheme }: Page
         parts={parts}
         answers={answers}
         onNavigate={onNavigate}
+        timeSpentSeconds={Math.max(1, Math.floor((TEST_DURATION_MS / 1000) - timeLeft))}
+        totalDurationSeconds={Math.floor(TEST_DURATION_MS / 1000)}
         onReview={() => {
           setIsReviewMode(true);
           setActiveTab(parts[0].id);
@@ -160,6 +176,62 @@ export default function ReadingTestPage({ onNavigate, theme, toggleTheme }: Page
     const val = answers[qId] || "";
     const isFilled = val.trim() !== "";
     const isFocused = activeQuestionId === qId;
+
+    if (isReviewMode) {
+      const aiExpl = READING_AI_EXPLANATIONS[qId];
+      const cleanU = val.trim().toLowerCase();
+      const cleanC = (aiExpl?.correctAnswer || "").trim().toLowerCase();
+      const isCorrect = cleanU !== "" && cleanU === cleanC;
+      const isEmpty = cleanU === "";
+
+      return (
+        <span
+          key={qId}
+          className={cn(
+            "cloze-slot is-review-mode",
+            isCorrect && "is-review-correct",
+            !isCorrect && !isEmpty && "is-review-wrong",
+            isEmpty && "is-review-empty",
+            isFocused && "is-review-active"
+          )}
+          onClick={() => {
+            setActiveQuestionId(qId);
+            const el = document.getElementById(`ai-card-${qId}`);
+            if (el) {
+              el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
+          }}
+          title={`Savol #${slotNum} AI tahlilini ko'rish uchun bosing`}
+        >
+          <span className="cloze-badge">{slotNum}</span>
+          <span className="cloze-inp-wrap">
+            <input
+              type="text"
+              readOnly
+              className="cloze-input cursor-pointer"
+              value={val || "so'z yozilmadi"}
+              aria-label={`Bo'sh joy ${slotNum} tekshiruvi`}
+            />
+            <span className="cloze-icon-end">
+              {isCorrect ? (
+                <span className="badge bg !w-5 !h-5 !p-0 !min-h-0 flex items-center justify-center text-[11px] font-black rounded-full shadow-[1px_1px_0_#1a1a1a]">
+                  ✓
+                </span>
+              ) : isEmpty ? (
+                <span className="badge by !w-5 !h-5 !p-0 !min-h-0 flex items-center justify-center text-[11px] font-black rounded-full shadow-[1px_1px_0_#1a1a1a]">
+                  ?
+                </span>
+              ) : (
+                <span className="badge br !w-5 !h-5 !p-0 !min-h-0 flex items-center justify-center text-[11px] font-black rounded-full shadow-[1px_1px_0_#1a1a1a]">
+                  ✕
+                </span>
+              )}
+            </span>
+          </span>
+        </span>
+      );
+    }
+
     return (
       <span
         key={qId}
@@ -238,7 +310,7 @@ export default function ReadingTestPage({ onNavigate, theme, toggleTheme }: Page
           </div>
         </div>
 
-        {/* Part 1 .. Part 5 Tabs */}
+        {/* Part 1 .. Part 5 Tabs with task icons */}
         <nav className="part-tabs" role="tablist" aria-label="Reading bo'limlari">
           {parts.map((p) => {
             const qList = (p as any).questions || [];
@@ -246,6 +318,7 @@ export default function ReadingTestPage({ onNavigate, theme, toggleTheme }: Page
             const totalCnt = qList.length;
             const isAllDone = totalCnt > 0 && doneCnt === totalCnt;
             const isActive = p.id === activeTab;
+            const partIcon = p.icon || PART_ICON_MAP[p.partNumber] || "book";
 
             return (
               <button
@@ -255,8 +328,10 @@ export default function ReadingTestPage({ onNavigate, theme, toggleTheme }: Page
                 aria-selected={isActive}
                 disabled={isTransitioning}
                 onClick={() => handleTabChange(p.id)}
-                className={cn("part-tab", isAllDone && "done-part")}
+                className={cn("part-tab flex items-center gap-1.5", isAllDone && "done-part")}
+                title={p.title}
               >
+                <BilimIcon name={partIcon} size={15} />
                 <span>Part {p.partNumber}</span>
                 <span className="pt-cnt">{doneCnt}/{totalCnt}</span>
               </button>
@@ -266,10 +341,10 @@ export default function ReadingTestPage({ onNavigate, theme, toggleTheme }: Page
 
         {/* O'ng tarafdagi asboblar */}
         <div className="hdr-tools">
-          <div className="score-pill" title="Belgilangan savollar soni">
+          <div className="score-pill" title={isReviewMode ? "To'g'ri javoblar soni" : "Belgilangan savollar soni"}>
             <BilimIcon name="check" size={17} />
             <span>
-              {answeredCount} / {totalQuestionsCount}
+              {isReviewMode ? `${totalCorrectCount} / ${totalQuestionsCount}` : `${answeredCount} / ${totalQuestionsCount}`}
             </span>
           </div>
 
@@ -299,12 +374,15 @@ export default function ReadingTestPage({ onNavigate, theme, toggleTheme }: Page
         </div>
       </header>
 
-      {/* 2. SUB-BAR (BO'LIM NOMI VA KO'RSATMA) */}
+      {/* 2. SUB-BAR (BO'LIMNING RASMIY NOM VA ICONI) */}
       <div className="sub-bar">
         <div className="sub-info">
-          <span className="badge by font-black">Part {currentPart.partNumber}</span>
-          <span className="sub-part-title font-black">{currentPart.title}</span>
-          <span className="sub-instr">
+          <span className="badge by font-black flex items-center gap-1.5 shadow-[1.5px_1.5px_0_#1a1a1a]">
+            <BilimIcon name={currentPart.icon || PART_ICON_MAP[currentPart.partNumber] || "book"} size={16} />
+            <span>Part {currentPart.partNumber}</span>
+          </span>
+          <span className="sub-part-title font-black text-sm sm:text-base">{currentPart.title}</span>
+          <span className="sub-instr hidden md:inline">
             ({currentPart.instructions.split("\n")[0].replace("Exercise 1: ", "")})
           </span>
         </div>
@@ -318,48 +396,169 @@ export default function ReadingTestPage({ onNavigate, theme, toggleTheme }: Page
 
       {/* 3. ASOSIY ISHCHI MAYDON (WORKSPACE) */}
       <main className="workspace">
-        {/* ==================== PART 1: THE MYSTERY OF MARS ==================== */}
+        {/* ==================== PART 1: GAP FILLING ==================== */}
         {currentPart.id === "part-1" && (
-          <div className="w-full max-w-6xl mx-auto overflow-y-auto py-6 px-2 sm:px-6 flex flex-col items-center">
-            <div className="paper-box w-full p-8 sm:p-12 lg:p-14 rounded-[28px] sm:rounded-[36px] shadow-[8px_8px_0_var(--paper-ink)] border-[3.5px] border-[var(--paper-ink)]">
-              {/* Header row: Asosiy Matn + Title on left, Instruction badge on right */}
-              <div className="flex flex-wrap items-center justify-between gap-4 pb-6 mb-8 border-b-2.5 border-dashed border-[var(--paper-line)]">
-                <div className="flex items-center gap-3.5 flex-wrap">
-                  <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#c8e6c9] text-[#1a1a1a] border-2 border-[#1a1a1a] text-xs sm:text-sm font-black shadow-[2px_2px_0_#1a1a1a]">
-                    <BilimIcon name="book" size={16} />
-                    <span>Asosiy Matn</span>
-                  </span>
-                  <h2 className="text-2xl sm:text-3xl font-black text-[#1a1a1a] tracking-tight">
-                    The Mystery of Mars
-                  </h2>
+          isReviewMode ? (
+            <div className="split-view pt-0">
+              {/* Left Pane: Mars passage on the left */}
+              <div className="pane">
+                <div className="paper-box mt-0 p-5 sm:p-7 rounded-[24px] shadow-[6px_6px_0_var(--paper-ink)] border-[3.5px] border-[var(--paper-ink)]">
+                  {/* Header */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 mb-5 border-b-2.5 border-dashed border-[var(--paper-line)]">
+                    <div className="flex items-center gap-3">
+                      <span className="badge bg font-black text-xs px-3 py-1 flex items-center gap-1.5">
+                        <BilimIcon name="book" size={16} />
+                        <span>Asosiy Matn</span>
+                      </span>
+                      <h2 className="text-xl sm:text-2xl font-black text-[#1a1a1a]">
+                        The Mystery of Mars
+                      </h2>
+                    </div>
+                    <span className="badge by font-black text-xs px-3 py-1 flex items-center gap-1.5">
+                      <BilimIcon name="pencil" size={14} />
+                      <span>Bo'sh joylar (1-6)</span>
+                    </span>
+                  </div>
+
+                  {/* Passage Text */}
+                  <div className="passage-text text-base sm:text-[17px] leading-[2.6] px-1 sm:px-3">
+                    <p>
+                      Mars is the fourth planet from the Sun and is often called the Red Planet. The{" "}
+                      {renderClozeSlot("q1-1", 1)}{" "}
+                      is covered in iron oxide, which gives it a reddish appearance. Scientists have been
+                      studying Mars for many years, hoping to find signs of{" "}
+                      {renderClozeSlot("q1-2", 2)}{" "}
+                      . Although no living creatures have been discovered yet, there is evidence that{" "}
+                      {renderClozeSlot("q1-3", 3)}{" "}
+                      once flowed on the planet. Several rovers have been sent to explore the{" "}
+                      {renderClozeSlot("q1-4", 4)}{" "}
+                      and take photographs. In the future, humans might even build a{" "}
+                      {renderClozeSlot("q1-5", 5)}{" "}
+                      on Mars. However, surviving there will be difficult because the{" "}
+                      {renderClozeSlot("q1-6", 6)}{" "}
+                      is very thin and composed mostly of carbon dioxide.
+                    </p>
+                  </div>
+
+                  {/* Quick question jump bar */}
+                  <div className="mt-8 pt-4 border-t-2 border-dashed border-[var(--paper-line)]">
+                    <div className="text-xs font-black uppercase text-[var(--paper-mut)] mb-2.5 flex items-center gap-1.5">
+                      <BilimIcon name="target" size={15} />
+                      <span>Savollar bo'yicha tahlilga o'tish:</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {["q1-1", "q1-2", "q1-3", "q1-4", "q1-5", "q1-6"].map((qId, idx) => {
+                        const num = idx + 1;
+                        const expl = READING_AI_EXPLANATIONS[qId];
+                        const uAns = (answers[qId] || "").trim().toLowerCase();
+                        const isCor = uAns !== "" && uAns === expl?.correctAnswer.toLowerCase();
+                        const isEmp = uAns === "";
+                        const isAct = activeQuestionId === qId;
+
+                        return (
+                          <button
+                            key={qId}
+                            type="button"
+                            onClick={() => {
+                              setActiveQuestionId(qId);
+                              const el = document.getElementById(`ai-card-${qId}`);
+                              if (el) el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                            }}
+                            className={cn(
+                              "badge font-black text-xs sm:text-sm px-3.5 py-1.5 cursor-pointer flex items-center gap-1.5 transition-all shadow-[2px_2px_0_#1a1a1a]",
+                              isCor ? "bg" : isEmp ? "by" : "br",
+                              isAct && "ring-3 ring-[#1a1a1a] scale-105"
+                            )}
+                          >
+                            <span>#{num}</span>
+                            <span>{isCor ? "✓" : isEmp ? "?" : "✕"}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
-                <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#ffd84d] text-[#1a1a1a] border-2 border-[#1a1a1a] text-xs sm:text-sm font-black shadow-[2px_2px_0_#1a1a1a] shrink-0">
-                  <BilimIcon name="pencil" size={15} />
-                  <span>Bo'sh joylarni to'ldiring (1-6)</span>
-                </span>
               </div>
 
-              {/* Text with inline cloze slots matching reading.html */}
-              <div className="passage-text px-2 sm:px-6">
-                <p>
-                  Mars is the fourth planet from the Sun and is often called the Red Planet. The{" "}
-                  {renderClozeSlot("q1-1", 1)}{" "}
-                  is covered in iron oxide, which gives it a reddish appearance. Scientists have been
-                  studying Mars for many years, hoping to find signs of{" "}
-                  {renderClozeSlot("q1-2", 2)}{" "}
-                  . Although no living creatures have been discovered yet, there is evidence that{" "}
-                  {renderClozeSlot("q1-3", 3)}{" "}
-                  once flowed on the planet. Several rovers have been sent to explore the{" "}
-                  {renderClozeSlot("q1-4", 4)}{" "}
-                  and take photographs. In the future, humans might even build a{" "}
-                  {renderClozeSlot("q1-5", 5)}{" "}
-                  on Mars. However, surviving there will be difficult because the{" "}
-                  {renderClozeSlot("q1-6", 6)}{" "}
-                  is very thin and composed mostly of carbon dioxide.
-                </p>
+              {/* Right Pane: AI Review section */}
+              <div className="pane">
+                {/* AI Review Header Card */}
+                <div className="paper-box p-4 sm:p-5 rounded-[22px] border-[3px] border-[#1a1a1a] shadow-[4px_4px_0_#1a1a1a] bg-[#fffbf0]">
+                  <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="badge bp font-black text-xs px-3 py-1 flex items-center gap-1.5 shadow-[2px_2px_0_#1a1a1a]">
+                        <BilimIcon name="sparkles" size={15} />
+                        <span>MockAi Tahlilchi</span>
+                      </span>
+                      <h3 className="text-base sm:text-lg font-black text-[#1a1a1a]">
+                        Part 1: AI Review & Chuqur Tahlil
+                      </h3>
+                    </div>
+                    <span className="badge bg font-black text-xs px-3 py-1 shadow-[2px_2px_0_#1a1a1a]">
+                      {part1Score} / 6 To'g'ri
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm font-bold text-[#444] leading-relaxed">
+                    Quyida har bir bo'sh joy uchun to'g'ri javob, uning mantiqiy sababi va CEFR qoidasi berilgan. Chapdagi bo'sh joyni yoki quyidagi kartani bosib tahlil bilan tanishing.
+                  </p>
+                </div>
+
+                {/* AI Review Cards */}
+                <div className="flex flex-col gap-3.5">
+                  {["q1-1", "q1-2", "q1-3", "q1-4", "q1-5", "q1-6"].map((qId) => (
+                    <AiQuestionReviewCard
+                      key={qId}
+                      questionId={qId}
+                      userAnswer={answers[qId] || ""}
+                      isActive={activeQuestionId === qId}
+                      onClick={() => setActiveQuestionId(qId)}
+                    />
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
+          ) : (
+            <div className="w-full max-w-6xl mx-auto overflow-y-auto pt-0 pb-3 px-2 sm:px-6 flex flex-col items-center">
+              <div className="paper-box mt-0 w-full p-6 sm:p-10 lg:p-12 rounded-[28px] sm:rounded-[36px] shadow-[8px_8px_0_var(--paper-ink)] border-[3.5px] border-[var(--paper-ink)]">
+                {/* Header row: Asosiy Matn + Title on left, Instruction badge on right */}
+                <div className="flex flex-wrap items-center justify-between gap-4 pb-5 mb-6 border-b-2.5 border-dashed border-[var(--paper-line)]">
+                  <div className="flex items-center gap-3.5 flex-wrap">
+                    <span className="badge bg font-black text-xs sm:text-sm px-3.5 py-1.5 flex items-center gap-2">
+                      <BilimIcon name="book" size={16} />
+                      <span>Asosiy Matn</span>
+                    </span>
+                    <h2 className="text-2xl sm:text-3xl font-black text-[#1a1a1a] tracking-tight">
+                      The Mystery of Mars
+                    </h2>
+                  </div>
+                  <span className="badge by font-black text-xs sm:text-sm px-4 py-1.5 flex items-center gap-2 shrink-0">
+                    <BilimIcon name="pencil" size={15} />
+                    <span>Bo'sh joylarni to'ldiring (1-6)</span>
+                  </span>
+                </div>
+
+                {/* Text with inline cloze slots matching reading.html */}
+                <div className="passage-text px-2 sm:px-6">
+                  <p>
+                    Mars is the fourth planet from the Sun and is often called the Red Planet. The{" "}
+                    {renderClozeSlot("q1-1", 1)}{" "}
+                    is covered in iron oxide, which gives it a reddish appearance. Scientists have been
+                    studying Mars for many years, hoping to find signs of{" "}
+                    {renderClozeSlot("q1-2", 2)}{" "}
+                    . Although no living creatures have been discovered yet, there is evidence that{" "}
+                    {renderClozeSlot("q1-3", 3)}{" "}
+                    once flowed on the planet. Several rovers have been sent to explore the{" "}
+                    {renderClozeSlot("q1-4", 4)}{" "}
+                    and take photographs. In the future, humans might even build a{" "}
+                    {renderClozeSlot("q1-5", 5)}{" "}
+                    on Mars. However, surviving there will be difficult because the{" "}
+                    {renderClozeSlot("q1-6", 6)}{" "}
+                    is very thin and composed mostly of carbon dioxide.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )
         )}
 
         {/* ==================== PART 2: MATCHING COURSES ==================== */}
@@ -454,6 +653,12 @@ export default function ReadingTestPage({ onNavigate, theme, toggleTheme }: Page
                         ))}
                       </select>
                     </div>
+
+                    {isReviewMode && (
+                      <div className="mt-3 pt-3 border-t-2 border-dashed border-[var(--paper-line)]">
+                        <AiQuestionReviewCard questionId={q.id} userAnswer={cur} />
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -563,6 +768,12 @@ export default function ReadingTestPage({ onNavigate, theme, toggleTheme }: Page
                         ))}
                       </select>
                     </div>
+
+                    {isReviewMode && (
+                      <div className="mt-3 pt-3 border-t-2 border-dashed border-[var(--paper-line)]">
+                        <AiQuestionReviewCard questionId={q.id} userAnswer={cur} />
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -660,6 +871,12 @@ export default function ReadingTestPage({ onNavigate, theme, toggleTheme }: Page
                             </button>
                           );
                         })}
+                      </div>
+                    )}
+
+                    {isReviewMode && (
+                      <div className="mt-3 pt-3 border-t-2 border-dashed border-[var(--paper-line)]">
+                        <AiQuestionReviewCard questionId={q.id} userAnswer={cur} />
                       </div>
                     )}
                   </div>
@@ -760,6 +977,12 @@ export default function ReadingTestPage({ onNavigate, theme, toggleTheme }: Page
                         </div>
                       </div>
                     )}
+
+                    {isReviewMode && (
+                      <div className="mt-3 pt-3 border-t-2 border-dashed border-[var(--paper-line)]">
+                        <AiQuestionReviewCard questionId={q.id} userAnswer={cur} />
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -786,14 +1009,23 @@ export default function ReadingTestPage({ onNavigate, theme, toggleTheme }: Page
           )}
         </div>
 
-        <div className="foot-prog-wrap">
-          <div className="bar" title="Umumiy bajarilish ko'rsatkichi">
-            <i style={{ width: `${overallProgressPercentage}%` }}></i>
+        {!isReviewMode ? (
+          <div className="foot-prog-wrap flex flex-row items-center justify-center gap-3.5 w-full max-w-2xl mx-auto">
+            <div className="bar flex-1 h-[26px]" title="Umumiy bajarilish ko'rsatkichi">
+              <i style={{ width: `${overallProgressPercentage}%` }}></i>
+            </div>
+            <span className="badge by font-black text-xs sm:text-sm min-w-[56px] px-3.5 py-1 justify-center shrink-0 shadow-[2px_2px_0_#1a1a1a]">
+              {overallProgressPercentage}%
+            </span>
           </div>
-          <span className="font-black text-xs sm:text-sm min-w-[40px]">
-            {overallProgressPercentage}%
-          </span>
-        </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <span className="badge bp font-black text-xs sm:text-sm px-4 py-1.5 flex items-center gap-2 shadow-[2px_2px_0_#1a1a1a]">
+              <BilimIcon name="sparkles" size={16} />
+              <span>Tekshirish rejimi (Review Mode) · AI Tahlil</span>
+            </span>
+          </div>
+        )}
 
         <div>
           {currentIndex < parts.length - 1 ? (
