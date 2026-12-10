@@ -95,7 +95,7 @@ export function PartTransitionOverlay({
             <span className="paper-badge paper-badge-orange text-xs sm:text-sm font-black px-4 py-1.5 shadow-[3px_3px_0_var(--paper-ink)]">
               ✦ NAVBATDAGI BO'LIM / NEXT PART
             </span>
-            <img src="/logo.svg" alt="MockAi" className="w-10 h-10 sm:w-12 sm:h-12 select-none animate-bounce" />
+            <img src="/logo.svg" alt="MockSI" className="w-10 h-10 sm:w-12 sm:h-12 select-none animate-bounce" />
           </div>
 
           {/* Large Title with Text Morph (PRESERVED AS REQUESTED) */}

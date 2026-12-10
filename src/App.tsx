@@ -7,12 +7,12 @@ import ReadingTest from "./pages/ReadingTest";
 import SpeakingTest from "./pages/SpeakingTest";
 import ListeningMaker from "./pages/ListeningMaker";
 import ListeningTest from "./pages/ListeningTest";
+import WritingTest from "./pages/WritingTest";
 import GrammarLesson from "./pages/GrammarLesson";
-import AvatarsPreview from "./pages/AvatarsPreview";
 import ReadingXrayGame from "./pages/ReadingXrayGame";
 import { VocabularyProvider } from "./lib/vocabulary-context";
 
-export type ViewState = "dashboard" | "reading" | "reading-xray" | "speaking" | "listening" | "listening-maker" | "profile" | "grammar" | "avatars" | "writing";
+export type ViewState = "dashboard" | "reading" | "reading-xray" | "speaking" | "listening" | "listening-maker" | "profile" | "grammar" | "writing";
 
 export interface PageProps {
   onNavigate: (view: ViewState) => void;
@@ -72,8 +72,8 @@ export default function App() {
             {currentView === "listening" && <ListeningTest onNavigate={navigateTo} theme={theme} toggleTheme={toggleTheme} />}
             {currentView === "listening-maker" && <ListeningMaker onNavigate={navigateTo} theme={theme} toggleTheme={toggleTheme} />}
             {currentView === "profile" && <UserProfile onNavigate={navigateTo} theme={theme} toggleTheme={toggleTheme} />}
+            {currentView === "writing" && <WritingTest onNavigate={navigateTo} theme={theme} toggleTheme={toggleTheme} />}
             {currentView === "grammar" && <GrammarLesson onNavigate={navigateTo} theme={theme} toggleTheme={toggleTheme} />}
-            {currentView === "avatars" && <AvatarsPreview onNavigate={navigateTo} theme={theme} toggleTheme={toggleTheme} />}
           </>
         )}
       </div>

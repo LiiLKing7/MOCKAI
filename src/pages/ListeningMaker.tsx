@@ -122,7 +122,7 @@ export default function ListeningMaker({ onNavigate, theme, toggleTheme }: PageP
 
   return (
     <div className="reading-paper-container min-h-screen flex flex-col bg-[var(--paper)] text-[var(--paper-ink)]">
-      {/* Top Header - MockAi Style */}
+      {/* Top Header - MockSI Style */}
       <header className="sticky top-0 z-40 bg-[var(--paper)] border-b-3 border-[var(--paper-ink)] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
@@ -141,7 +141,7 @@ export default function ListeningMaker({ onNavigate, theme, toggleTheme }: PageP
             <i className="paper-logo-mark">✦</i>
             <div className="flex flex-col">
               <span className="font-black text-lg tracking-tight text-[var(--paper-ink)] group-hover:text-[var(--paper-o)] transition-colors">
-                bilim<span className="text-[var(--paper-o)]">box</span>
+                Mock<span className="text-[var(--paper-o)]">SI</span>
               </span>
               <span className="text-[10px] font-black uppercase tracking-wider text-[var(--paper-mut)] -mt-1">
                 Listening Studio

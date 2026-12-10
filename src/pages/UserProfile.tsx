@@ -2,7 +2,6 @@ import React, { useEffect, useState } from "react";
 import { PageProps } from "../App";
 import { BilimIcon } from "../components/ui/bilim-icon";
 import { PaperFlame } from "../components/PaperFlame";
-import { AvatarCharacter, AvatarId } from "../components/AvatarCharacter";
 import {
   getActiveUser,
   updateUserProfile,
@@ -26,17 +25,16 @@ export default function UserProfile({ onNavigate }: PageProps) {
   const [history, setHistory] = useState<TestResultRecord[]>([]);
   const [stats, setStats] = useState<PlatformStats>({
     totalTests: 0,
-    estimatedLevel: "B1",
+    estimatedLevel: "—",
     accuracy: 0,
-    byType: { reading: 0, listening: 0, speaking: 0, grammar: 0 },
+    byType: { reading: 0, listening: 0, speaking: 0, writing: 0, grammar: 0 },
   });
-  const [activeTab, setActiveTab] = useState<"all" | "reading" | "listening" | "speaking" | "grammar">("all");
+  const [activeTab, setActiveTab] = useState<"all" | "reading" | "listening" | "speaking" | "writing" | "grammar">("all");
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState("");
   const [editUsername, setEditUsername] = useState("");
   const [editTargetLevel, setEditTargetLevel] = useState<"A1" | "A2" | "B1" | "B2" | "C1" | "C2">("B2");
   const [editGender, setEditGender] = useState<"male" | "female">("male");
-  const [editAvatar, setEditAvatar] = useState<AvatarId>("jasur");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const loadData = () => {
@@ -46,7 +44,6 @@ export default function UserProfile({ onNavigate }: PageProps) {
       setEditName(active.fullName);
       setEditTargetLevel(active.targetLevel);
       setEditGender(active.gender || "male");
-      setEditAvatar((active.avatarId as AvatarId) || "jasur");
       const defaultUser = active.email
         ? `@${active.email.split("@")[0].toLowerCase()}`
         : `@${active.fullName.toLowerCase().replace(/\s+/g, ".")}`;
@@ -80,7 +77,6 @@ export default function UserProfile({ onNavigate }: PageProps) {
       fullName: editName.trim(),
       targetLevel: editTargetLevel,
       gender: editGender,
-      avatarId: editAvatar,
     });
     if (updated) {
       setUser(updated);
@@ -171,6 +167,7 @@ export default function UserProfile({ onNavigate }: PageProps) {
         return <BilimIcon name="cap" size={20} />;
       case "speaking":
         return <BilimIcon name="quiz" size={20} />;
+      case "writing":
       case "grammar":
         return <BilimIcon name="pencil" size={20} />;
       default:
@@ -223,20 +220,8 @@ export default function UserProfile({ onNavigate }: PageProps) {
         </div>
       )}
 
-      {/* 2. USER PROFILE HERO CARD: Character Avatar from avatars.html */}
+      {/* 2. USER PROFILE HERO CARD */}
       <div className="w-full p-5 sm:p-7 rounded-3xl border-[3.5px] border-[#1a1a1a] bg-[#fffef8] shadow-[6px_6px_0_#1a1a1a] flex flex-col md:flex-row gap-6 md:gap-8 items-center md:items-start relative">
-        {/* CHARACTER AVATAR: Unconstrained, free physics jump without clipping */}
-        <div className="shrink-0 relative z-20 cursor-pointer" title={user.fullName}>
-          <AvatarCharacter
-            avatarId={user.avatarId || "jasur"}
-            size={96}
-            interactive={true}
-          />
-          <span className="absolute -bottom-1 -right-1 px-2.5 py-0.5 rounded-xl bg-[#ff5722] text-[#fffef8] text-xs font-black border-2 border-[#1a1a1a] shadow-[2px_2px_0_#1a1a1a] transform rotate-3 z-30 pointer-events-none">
-            {user.targetLevel}
-          </span>
-        </div>
-
         {/* Profile Info & Edit Button */}
         <div className="flex-1 space-y-4 text-center md:text-left w-full">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -337,18 +322,13 @@ export default function UserProfile({ onNavigate }: PageProps) {
               </select>
             </div>
 
-            {/* JINSI VA AVATAR */}
+            {/* JINSI */}
             <div>
-              <label>Jinsingiz va Avataringiz</label>
+              <label>Jinsingiz</label>
               <div className="grid grid-cols-2 gap-2 mb-3">
                 <button
                   type="button"
-                  onClick={() => {
-                    setEditGender("male");
-                    if (editAvatar !== "jasur" && editAvatar !== "sardor") {
-                      setEditAvatar("jasur");
-                    }
-                  }}
+                  onClick={() => setEditGender("male")}
                   className={`p-2.5 rounded-xl border-[2.5px] border-[#1a1a1a] font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all ${
                     editGender === "male"
                       ? "bg-[#a8d9ff] text-[#1a1a1a] shadow-[3px_3px_0_#1a1a1a] -translate-y-0.5"
@@ -360,12 +340,7 @@ export default function UserProfile({ onNavigate }: PageProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setEditGender("female");
-                    if (editAvatar !== "madina" && editAvatar !== "dilnoza") {
-                      setEditAvatar("madina");
-                    }
-                  }}
+                  onClick={() => setEditGender("female")}
                   className={`p-2.5 rounded-xl border-[2.5px] border-[#1a1a1a] font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all ${
                     editGender === "female"
                       ? "bg-[#ffd84d] text-[#1a1a1a] shadow-[3px_3px_0_#1a1a1a] -translate-y-0.5"
@@ -375,34 +350,6 @@ export default function UserProfile({ onNavigate }: PageProps) {
                   <span className="text-base">👧</span>
                   <span>Qiz bola</span>
                 </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                {(editGender === "male"
-                  ? (["jasur", "sardor"] as const)
-                  : (["madina", "dilnoza"] as const)
-                ).map((avaId) => {
-                  const isSelected = editAvatar === avaId;
-                  return (
-                    <button
-                      key={avaId}
-                      type="button"
-                      onClick={() => setEditAvatar(avaId)}
-                      className={`p-3 rounded-2xl border-[3px] border-[#1a1a1a] flex flex-col items-center justify-center transition-all relative ${
-                        isSelected
-                          ? "bg-[#fff8d6] shadow-[4px_4px_0_#1a1a1a] scale-[1.03] ring-2 ring-[#ff5722]"
-                          : "bg-[#fffef8] shadow-[2.5px_2.5px_0_#1a1a1a] hover:shadow-[3.5px_3.5px_0_#1a1a1a] hover:-translate-y-0.5 hover:bg-[#fffdf0]"
-                      }`}
-                    >
-                      <AvatarCharacter avatarId={avaId} size={62} interactive={true} />
-                      {isSelected && (
-                        <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#b6ef88] border-2 border-[#1a1a1a] flex items-center justify-center text-xs font-black text-[#1a1a1a] shadow-[1px_1px_0_#1a1a1a]">
-                          ✓
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
               </div>
             </div>
           </div>
@@ -538,6 +485,7 @@ export default function UserProfile({ onNavigate }: PageProps) {
             { id: "reading", label: `Reading (${stats.byType.reading})` },
             { id: "listening", label: `Listening (${stats.byType.listening})` },
             { id: "speaking", label: `Speaking (${stats.byType.speaking})` },
+            { id: "writing", label: `Writing (${stats.byType.writing})` },
             { id: "grammar", label: `Grammar (${stats.byType.grammar})` },
           ].map((tab) => (
             <button
