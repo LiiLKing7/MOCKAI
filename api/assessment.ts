@@ -11,7 +11,7 @@ export default async function handler(req: Request) {
   if (req.method !== "POST") return new Response(null, {status:405});
   try {
     const { skill, evidence } = await req.json() as {skill?: string; evidence?: string};
-    if (typeof skill !== "string" || !Object.hasOwn(instructions, skill) || typeof evidence !== "string" || !evidence.trim() || evidence.length > 50000) return new Response(null, {status:400});
+    if (typeof skill !== "string" || !Object.prototype.hasOwnProperty.call(instructions, skill) || typeof evidence !== "string" || !evidence.trim() || evidence.length > 50000) return new Response(null, {status:400});
     const key = process.env.OPENROUTER_API_KEY || process.env.VITE_OPENROUTER_API_KEY;
     if (!key) return new Response(null, {status:503});
     const rubric = instructions[skill as keyof typeof instructions];
