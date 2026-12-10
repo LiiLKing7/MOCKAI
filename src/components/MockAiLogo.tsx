@@ -60,13 +60,13 @@ export function MockAiLogo({
         </svg>
       </div>
 
-      {/* STRICTLY "MockAi" with Mock in black and Ai in orange - NO SUBTITLE TEXT */}
+      {/* STRICTLY "MockSI" with Mock in black and Ai in orange - NO SUBTITLE TEXT */}
       {withText && (
         <span
           className={`font-black tracking-tight leading-none text-[#1a1a1a] ${fontSizes[textSize]}`}
           style={{ fontFamily: 'ui-rounded, "Trebuchet MS", Arial, sans-serif' }}
         >
-          Mock<span style={{ color: "#ff5722" }}>Ai</span>
+          Mock<span style={{ color: "#ff5722" }}>SI</span>
         </span>
       )}
     </div>

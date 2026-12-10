@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import { loginUser, loginAsGuest, getSavedProfiles, UserProfileData } from "../lib/storage";
 import { IconicIcon } from "../components/IconicIcon";
 import { MockAiLogo } from "../components/MockAiLogo";
-import { AvatarCharacter, AvatarId } from "../components/AvatarCharacter";
 
 export default function Login() {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -13,7 +12,6 @@ export default function Login() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [fullName, setFullName] = useState("");
   const [gender, setGender] = useState<"male" | "female" | null>(null);
-  const [selectedAvatar, setSelectedAvatar] = useState<AvatarId | null>(null);
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -21,15 +19,6 @@ export default function Login() {
 
   const handleGenderChange = (newGender: "male" | "female") => {
     setGender(newGender);
-    if (newGender === "female") {
-      if (selectedAvatar !== "madina" && selectedAvatar !== "dilnoza") {
-        setSelectedAvatar("madina");
-      }
-    } else {
-      if (selectedAvatar !== "jasur" && selectedAvatar !== "sardor") {
-        setSelectedAvatar("jasur");
-      }
-    }
   };
 
   const showToast = (msg: string) => {
@@ -52,7 +41,6 @@ export default function Login() {
         email: email.trim(),
         targetLevel: "B2",
         gender: gender || "male",
-        avatarId: selectedAvatar || "jasur",
         remember: rememberMe,
       });
       setLoading(false);
@@ -77,7 +65,6 @@ export default function Login() {
         email: email.trim() || undefined,
         targetLevel: "B2",
         gender: gender || "male",
-        avatarId: selectedAvatar || (gender === "female" ? "madina" : "jasur"),
         remember: rememberMe,
       });
       setLoading(false);
@@ -91,9 +78,7 @@ export default function Login() {
         fullName: profile.fullName,
         email: profile.email,
         targetLevel: profile.targetLevel,
-        avatarUrl: profile.avatarUrl,
         gender: profile.gender || gender || "male",
-        avatarId: profile.avatarId || selectedAvatar || "jasur",
       });
       setLoading(false);
     }, 150);
@@ -111,7 +96,6 @@ export default function Login() {
           email: socialEmail,
           targetLevel: "B2",
           gender: gender || "male",
-          avatarId: selectedAvatar || "jasur",
         });
       }
       setLoading(false);
@@ -122,8 +106,8 @@ export default function Login() {
     <div className="login-paper-root">
       <main className="shell">
         {/* LEFT PANEL: Clean intro with brand & paper exam card */}
-        <section className="panel intro-panel" aria-label="Mock AI platformasi">
-          {/* Brandbar: strictly Logo + MockAi (NO subtitle) */}
+        <section className="panel intro-panel" aria-label="MockSI platformasi">
+          {/* Brandbar: strictly Logo + MockSI (NO subtitle) */}
           <div className="brandbar">
             <div className="brand">
               <MockAiLogo size={44} withText={true} textSize="lg" />
@@ -285,9 +269,7 @@ export default function Login() {
                         className="saved-item"
                         title={p.fullName}
                       >
-                        <div className="w-6 h-6 rounded-full overflow-hidden border border-[var(--paper-ink)] shrink-0 flex items-center justify-center bg-[var(--paper-card)]">
-                          <AvatarCharacter avatarId={p.avatarId || "jasur"} size={26} showShadow={false} />
-                        </div>
+                        <IconicIcon name="user" size={18} />
                         <span className="saved-name">{p.fullName}</span>
                       </button>
                     ))}
@@ -411,42 +393,6 @@ export default function Login() {
                     </button>
                   </div>
                 </div>
-
-                {/* AVATAR SELECTION: Only visible AFTER gender is selected */}
-                {gender !== null && (
-                  <div className="pt-1 transition-all duration-300">
-                    <label className="text-xs font-black uppercase text-[var(--paper-ink)] block mb-2">
-                      Avatarni tanlang:
-                    </label>
-                    <div className="grid grid-cols-2 gap-3">
-                      {(gender === "male"
-                        ? (["jasur", "sardor"] as const)
-                        : (["madina", "dilnoza"] as const)
-                      ).map((avaId) => {
-                        const isSelected = selectedAvatar === avaId;
-                        return (
-                          <button
-                            key={avaId}
-                            type="button"
-                            onClick={() => setSelectedAvatar(avaId)}
-                            className={`p-3 rounded-2xl border-[3px] border-[#1a1a1a] flex flex-col items-center justify-center transition-all relative ${
-                              isSelected
-                                ? "bg-[#fff8d6] shadow-[4px_4px_0_#1a1a1a] scale-[1.03] ring-2 ring-[#ff5722]"
-                                : "bg-[#fffef8] shadow-[2.5px_2.5px_0_#1a1a1a] hover:shadow-[3.5px_3.5px_0_#1a1a1a] hover:-translate-y-0.5 hover:bg-[#fffdf0]"
-                            }`}
-                          >
-                            <AvatarCharacter avatarId={avaId} size={66} interactive={true} />
-                            {isSelected && (
-                              <span className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-[#b6ef88] border-2 border-[#1a1a1a] flex items-center justify-center text-xs font-black text-[#1a1a1a] shadow-[1.5px_1.5px_0_#1a1a1a]">
-                                ✓
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
               </div>
 
               {/* SECOND.HTML ASYMMETRIC BUTTON (Kirish) */}
@@ -587,42 +533,6 @@ export default function Login() {
                     </button>
                   </div>
                 </div>
-
-                {/* AVATAR SELECTION: Only visible AFTER gender is selected */}
-                {gender !== null && (
-                  <div className="pt-1 transition-all duration-300">
-                    <label className="text-xs font-black uppercase text-[var(--paper-ink)] block mb-2">
-                      Avatarni tanlang:
-                    </label>
-                    <div className="grid grid-cols-2 gap-3">
-                      {(gender === "male"
-                        ? (["jasur", "sardor"] as const)
-                        : (["madina", "dilnoza"] as const)
-                      ).map((avaId) => {
-                        const isSelected = selectedAvatar === avaId;
-                        return (
-                          <button
-                            key={avaId}
-                            type="button"
-                            onClick={() => setSelectedAvatar(avaId)}
-                            className={`p-3 rounded-2xl border-[3px] border-[#1a1a1a] flex flex-col items-center justify-center transition-all relative ${
-                              isSelected
-                                ? "bg-[#fff8d6] shadow-[4px_4px_0_#1a1a1a] scale-[1.03] ring-2 ring-[#ff5722]"
-                                : "bg-[#fffef8] shadow-[2.5px_2.5px_0_#1a1a1a] hover:shadow-[3.5px_3.5px_0_#1a1a1a] hover:-translate-y-0.5 hover:bg-[#fffdf0]"
-                            }`}
-                          >
-                            <AvatarCharacter avatarId={avaId} size={66} interactive={true} />
-                            {isSelected && (
-                              <span className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-[#b6ef88] border-2 border-[#1a1a1a] flex items-center justify-center text-xs font-black text-[#1a1a1a] shadow-[1.5px_1.5px_0_#1a1a1a]">
-                                ✓
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
               </div>
 
               <button className="paper-btn-main mt-1" type="submit" disabled={loading || !fullName.trim()}>
@@ -704,7 +614,7 @@ export default function Login() {
                 <IconicIcon name="shield" size={17} />
                 <b>Ma'lumotlaringiz to'liq himoyalangan</b>
               </span>
-              <span>© 2026 Mock AI</span>
+              <span>© 2026 MockSI</span>
             </div>
           </div>
         </aside>

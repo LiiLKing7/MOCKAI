@@ -24,7 +24,7 @@ export default async function handler(req: Request) {
         "Authorization": `Bearer ${apiKey}`,
         "Content-Type": "application/json",
         "HTTP-Referer": req.headers.get('origin') || 'http://localhost:5173',
-        "X-Title": "CEFR Mock AI",
+        "X-Title": "CEFR MockSI",
       },
       body: JSON.stringify(body),
     });

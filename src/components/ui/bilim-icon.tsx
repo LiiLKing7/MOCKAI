@@ -179,8 +179,13 @@ export const ICON_DEFINITIONS: Record<string, { name: string; colors: string; sv
     colors: "g",
     svg: `<circle class="a" cx="24" cy="24" r="19"/><path class="dt" style="stroke-width:4px" d="M19 14.5 35 24 19 33.5z"/>`,
   },
+  pause: {
+    name: "Pauza",
+    colors: "y",
+    svg: `<circle class="a" cx="24" cy="24" r="19"/><rect class="dt" x="16" y="15" width="5.5" height="18" rx="2"/><rect class="dt" x="26.5" y="15" width="5.5" height="18" rx="2"/>`,
+  },
   mockai: {
-    name: "MockAi logo",
+    name: "MockSI logo",
     colors: "ow",
     svg: `<path class="a" d="M24 4c8.5 0 17 5.5 17 15.5 0 5.5-3.5 8.5-1.5 14C37 40 31 44 23.5 44 13 44 5 37 5 26 5 13 12 4 24 4z"/><path class="b" d="M24 12c1 7 4 10 11 12-7 2-10 5-11 12-1-7-4-10-11-12 7-2 10-5 11-12z"/>`,
   },

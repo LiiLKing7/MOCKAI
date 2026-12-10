@@ -1,3 +1,4 @@
+import { multilevelBand } from "./assessment";
 /**
  * Offline-first Cache & LocalStorage Management System
  * CEFR Multilevel Mock Platform
@@ -24,8 +25,10 @@ export interface UserProfileData {
 }
 
 export interface TestResultRecord {
+  userId?: string;
+  rating75?: number;
   id: string;
-  testType: "reading" | "listening" | "speaking" | "grammar";
+  testType: "reading" | "listening" | "speaking" | "writing" | "grammar";
   title: string;
   date: string; // ISO format
   score: number;
@@ -48,6 +51,7 @@ export interface PlatformStats {
     reading: number;
     listening: number;
     speaking: number;
+    writing: number;
     grammar: number;
   };
 }
@@ -254,6 +258,22 @@ export function getTestHistory(): TestResultRecord[] {
   }
 }
 
+export function isNewPersonalRecord(
+  testType: TestResultRecord["testType"],
+  rating75: number,
+  excludeId?: string
+): boolean {
+  if (!Number.isFinite(rating75) || rating75 <= 0) return false;
+  const activeId = getActiveUser()?.id;
+  const prev = getTestHistory().filter(
+    (item) => item.testType === testType && item.userId === activeId && item.id !== excludeId
+  );
+  const prevBest = prev.length
+    ? Math.max(...prev.map((i) => i.rating75 ?? Math.round((i.percentage / 100) * 75)))
+    : -1;
+  return rating75 > prevBest;
+}
+
 export function saveTestResult(
   record: Omit<TestResultRecord, "id" | "date" | "cefrLevel"> & {
     id?: string;
@@ -265,6 +285,8 @@ export function saveTestResult(
   const newRecord: TestResultRecord = {
     id: record.id || `test_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     date: record.date || new Date().toISOString(),
+    userId: getActiveUser()?.id,
+    rating75: record.rating75,
     testType: record.testType,
     title: record.title,
     score: record.score,
@@ -276,7 +298,7 @@ export function saveTestResult(
   };
 
   // Prepend new record
-  const updatedHistory = [newRecord, ...history];
+  const updatedHistory = [newRecord, ...history.filter(item => item.id !== newRecord.id)];
   localStorage.setItem(STORAGE_KEYS.TEST_HISTORY, JSON.stringify(updatedHistory));
   return newRecord;
 }
@@ -301,19 +323,29 @@ export function calculateCefrLevel(percentage: number): string {
   return "A1";
 }
 
+export function overallPracticeRating(history: TestResultRecord[], userId?: string) {
+  if (!userId) return undefined;
+  const skills = ["reading", "listening", "speaking", "writing"];
+  const ratings = skills.map(skill => history.find(t =>
+    t.userId === userId && t.testType === skill && Number.isFinite(t.rating75)
+  )?.rating75);
+  if (ratings.some(score => score === undefined)) return undefined;
+  return Math.round(ratings.reduce((sum, score) => sum + score!, 0) / skills.length);
+}
+
 export function calculateStats(): PlatformStats {
   const history = getTestHistory();
 
   if (history.length === 0) {
     return {
       totalTests: 0,
-      estimatedLevel: "B1",
+      estimatedLevel: "—",
       accuracy: 0,
       byType: {
         reading: 0,
         listening: 0,
         speaking: 0,
-        grammar: 0,
+        writing: 0, grammar: 0,
       },
     };
   }
@@ -322,7 +354,7 @@ export function calculateStats(): PlatformStats {
     reading: 0,
     listening: 0,
     speaking: 0,
-    grammar: 0,
+    writing: 0, grammar: 0,
   };
 
   let totalPercentage = 0;
@@ -334,11 +366,12 @@ export function calculateStats(): PlatformStats {
     }
   });
 
+  const rating = overallPracticeRating(history, getActiveUser()?.id);
   const avgPercentage = Math.round(totalPercentage / history.length);
 
   return {
     totalTests: history.length,
-    estimatedLevel: calculateCefrLevel(avgPercentage),
+    estimatedLevel: rating === undefined ? "—" : multilevelBand(rating),
     accuracy: avgPercentage,
     byType,
   };

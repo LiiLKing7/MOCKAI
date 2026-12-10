@@ -579,7 +579,7 @@ IMPORTANT RULES:
   // ─── UI ───────────────────────────────────────────────────────────────────────
   return (
     <div className="reading-paper-container min-h-screen flex flex-col bg-[var(--paper)] text-[var(--paper-ink)]">
-      {/* Top Header - MockAi Style */}
+      {/* Top Header - MockSI Style */}
       <header className="sticky top-0 z-40 bg-[var(--paper)] border-b-3 border-[var(--paper-ink)] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
@@ -598,7 +598,7 @@ IMPORTANT RULES:
             <i className="paper-logo-mark">✦</i>
             <div className="flex flex-col">
               <span className="font-black text-lg tracking-tight text-[var(--paper-ink)] group-hover:text-[var(--paper-o)] transition-colors">
-                bilim<span className="text-[var(--paper-o)]">box</span>
+                Mock<span className="text-[var(--paper-o)]">SI</span>
               </span>
               <span className="text-[10px] font-black uppercase tracking-wider text-[var(--paper-mut)] -mt-1">
                 Grammar Teacher
@@ -727,7 +727,7 @@ IMPORTANT RULES:
         {/* Generating Plan */}
         {lessonState === "generating-plan" && (
           <div className="paper-box p-12 max-w-md w-full bg-[var(--paper-card)] text-center space-y-4 my-auto">
-            <img src="/logo.svg" alt="MockAi" className="w-16 h-16 animate-bounce mx-auto" />
+            <img src="/logo.svg" alt="MockSI" className="w-16 h-16 animate-bounce mx-auto" />
             <h3 className="text-2xl font-black text-[var(--paper-ink)]">Dars rejasi tuzilmoqda...</h3>
             <p className="text-xs font-bold text-[var(--paper-mut)] leading-relaxed">
               AI o'qituvchi tanlangan mavzu bo'yicha interaktiv doska qadamlarini tayyorlayapti. Bir necha soniya kuting...

@@ -1,9 +1,9 @@
-import { READING_AI_EXPLANATIONS } from "@/data/reading-ai-explanations";
+import type { QuestionAiExplanation } from "@/data/reading-ai-explanations";
 import { BilimIcon } from "@/components/ui/bilim-icon";
 import { cn } from "@/lib/utils";
 
 interface AiReviewCardProps {
-  questionId: string;
+  explanation: QuestionAiExplanation;
   userAnswer?: string;
   isActive?: boolean;
   onClick?: () => void;
@@ -11,17 +11,17 @@ interface AiReviewCardProps {
 }
 
 export function AiQuestionReviewCard({
-  questionId,
+  explanation: aiExpl,
   userAnswer = "",
   isActive = false,
   onClick,
   id,
 }: AiReviewCardProps) {
-  const aiExpl = READING_AI_EXPLANATIONS[questionId];
-
   if (!aiExpl) {
     return null;
   }
+
+  const questionId = aiExpl.questionId;
 
   const cleanUser = userAnswer.trim();
   const cleanCorrect = aiExpl.correctAnswer.trim();

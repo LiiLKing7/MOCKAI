@@ -5,7 +5,7 @@ interface UnifiedIntroOverlayProps {
   onComplete: () => void;
 }
 
-// Stage 1 Morphing Shapes Sequence centered at (50, 49) inside MockAi organic blob
+// Stage 1 Morphing Shapes Sequence centered at (50, 49) inside MockSI organic blob
 const MORPH_SHAPES = [
   // 0. Geometric Circle
   `<circle cx="50" cy="49" r="23" fill="#ffffff" stroke="#1a1a1a" stroke-width="3.5" />`,
@@ -15,7 +15,7 @@ const MORPH_SHAPES = [
   `<polygon points="50,22 76,71 24,71" fill="#ffffff" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round" />`,
   // 3. AI Lightning Spark
   `<polygon points="54,18 28,51 49,51 44,78 74,45 52,45" fill="#ffffff" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round" />`,
-  // 4. Exact Authentic MockAi 4-Pointed Sparkle Star
+  // 4. Exact Authentic MockSI 4-Pointed Sparkle Star
   `<path d="M50 20 C50 37 38 49 20 49 C38 49 50 61 50 78 C50 61 62 49 80 49 C62 49 50 37 50 20 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round" />`,
 ];
 
@@ -74,7 +74,7 @@ export function UnifiedIntroOverlay({ targetLogoId, onComplete }: UnifiedIntroOv
     }
 
     // =========================================================================
-    // STAGE 2: TEXT REVEAL ("MockAi" slides and expands out)
+    // STAGE 2: TEXT REVEAL ("MockSI" slides and expands out)
     // =========================================================================
     const stage2StartTime = MORPH_SHAPES.length * stepInterval + 60; // ~1820ms
     timeouts.push(
@@ -158,7 +158,7 @@ export function UnifiedIntroOverlay({ targetLogoId, onComplete }: UnifiedIntroOv
         style={{ transformOrigin: "0 0" }}
         className="relative z-10 inline-flex items-center will-change-transform"
       >
-        {/* 1. Authentic MockAi 3D Paper Blob Badge with Morphing Inner Shape */}
+        {/* 1. Authentic MockSI 3D Paper Blob Badge with Morphing Inner Shape */}
         <div
           style={{ width: "84px", height: "84px" }}
           className={`relative shrink-0 transition-transform duration-200 ${badgeClass}`}
@@ -198,7 +198,7 @@ export function UnifiedIntroOverlay({ targetLogoId, onComplete }: UnifiedIntroOv
           </svg>
         </div>
 
-        {/* 2. Wordmark Wrapper ("MockAi" slides out gracefully) */}
+        {/* 2. Wordmark Wrapper ("MockSI" slides out gracefully) */}
         <div
           ref={wordWrapRef}
           className="overflow-hidden"
@@ -222,7 +222,7 @@ export function UnifiedIntroOverlay({ targetLogoId, onComplete }: UnifiedIntroOv
               letterSpacing: "-0.04em",
             }}
           >
-            Mock<span style={{ color: "#ff5722" }}>Ai</span>
+            Mock<span style={{ color: "#ff5722" }}>SI</span>
           </span>
         </div>
       </div>

@@ -8,8 +8,8 @@ export default async function handler(req: Request) {
   }
 
   try {
-    const { text, model } = await req.json();
-    const apiKey = process.env.DEEPGRAM_API_KEY;
+    const { text, model } = (await req.json()) as { text?: string; model?: string };
+    const apiKey = process.env.DEEPGRAM_API_KEY || process.env.VITE_DEEPGRAM_API_KEY;
 
     if (!apiKey) {
       return new Response(JSON.stringify({ error: 'DEEPGRAM_API_KEY is not configured on the server.' }), {
@@ -25,7 +25,7 @@ export default async function handler(req: Request) {
       });
     }
 
-    const voiceModel = model || 'flux-kelsey-en';
+    const voiceModel = model || 'aura-asteria-en';
     const isFlux = voiceModel.startsWith('flux-') || voiceModel.includes('kelsey');
     const endpoint = isFlux
       ? `https://api.deepgram.com/v2/speak?model=${voiceModel}&expressivity=2`
