@@ -1,3 +1,15 @@
+export interface GeminiTokenUsage {
+  input: number;
+  output: number;
+  total: number;
+}
+
+interface LiveUsageMetadata {
+  promptTokenCount?: number;
+  responseTokenCount?: number;
+  totalTokenCount?: number;
+}
+
 interface LiveCallbacks {
   ready(): void;
   error(message: string): void;
@@ -8,6 +20,7 @@ interface LiveCallbacks {
   phase(): string;
   interrupted?(): void;
   micLevel?(rms: number): void;
+  usage?(tokens: GeminiTokenUsage): void;
 }
 
 interface TokenPayload {
@@ -100,6 +113,8 @@ export class GeminiLive {
   private ending?: Promise<void>;
   private turnComplete = false;
   private timeout?: ReturnType<typeof setTimeout>;
+  private completedUsage: GeminiTokenUsage = { input: 0, output: 0, total: 0 };
+  private currentUsage: GeminiTokenUsage = { input: 0, output: 0, total: 0 };
 
   constructor(private mock: boolean, private events: LiveCallbacks) {}
 
@@ -135,8 +150,14 @@ export class GeminiLive {
       this.timeout = setTimeout(() => this.fail("Gemini Live ulanish vaqti tugadi."), 15000);
       ws.onopen = () => this.send({ setup });
       ws.onmessage = ({ data }) => {
+        if (this.closed) return;
         try {
           const packet = JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data));
+          if (packet.usageMetadata) this.updateUsage(packet.usageMetadata);
+          if (packet.serverContent?.turnComplete) {
+            this.completedUsage = this.sessionUsage();
+            this.currentUsage = { input: 0, output: 0, total: 0 };
+          }
           if (packet.setupComplete && !this.ready) {
             clearTimeout(this.timeout);
             this.ready = true;
@@ -207,6 +228,29 @@ export class GeminiLive {
 
   private send(packet: object) {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(packet));
+  }
+
+  private sessionUsage(): GeminiTokenUsage {
+    return {
+      input: this.completedUsage.input + this.currentUsage.input,
+      output: this.completedUsage.output + this.currentUsage.output,
+      total: this.completedUsage.total + this.currentUsage.total,
+    };
+  }
+
+  private updateUsage(metadata: LiveUsageMetadata) {
+    // Counts are snapshots for one generation. Replace partial updates, then
+    // settle once at turnComplete so repeated snapshots cannot inflate totals.
+    const count = (value: number | undefined, fallback: number) =>
+      typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : fallback;
+    const input = count(metadata.promptTokenCount, this.currentUsage.input);
+    const output = count(metadata.responseTokenCount, this.currentUsage.output);
+    this.currentUsage = {
+      input,
+      output,
+      total: count(metadata.totalTokenCount, input + output),
+    };
+    this.events.usage?.(this.sessionUsage());
   }
 
   text(text: string) {

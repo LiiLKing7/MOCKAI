@@ -7,7 +7,7 @@ import { assess, Assessment } from "@/lib/assessment";
 import { loadSpeakingExam, SpeakingMockData } from "@/lib/exam-loader";
 import { saveTestResult, isNewPersonalRecord, getActiveUser, calculateStats, UserProfileData } from "@/lib/storage";
 import { PersonalRecordModal } from "@/components/PersonalRecordModal";
-import { GeminiLive, prefetchLiveToken } from "@/lib/gemini-live";
+import { GeminiLive, prefetchLiveToken, type GeminiTokenUsage } from "@/lib/gemini-live";
 
 type Message = {
   role: "user" | "assistant" | "tool";
@@ -239,6 +239,7 @@ export default function SpeakingTest({ onNavigate }: PageProps) {
   const [connectionError,setConnectionError] = useState("");
   const [connecting,setConnecting] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
+  const [tokenUsage, setTokenUsage] = useState<GeminiTokenUsage | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   function appendTurn(turn:Message) {
@@ -502,6 +503,7 @@ export default function SpeakingTest({ onNavigate }: PageProps) {
     if (live.current) return;
     const mock = modeRef.current === "mock";
     setConnecting(true);
+    setTokenUsage(null);
     setConnectionError("");
     messagesRef.current = [];
     setMessages([]);
@@ -534,6 +536,7 @@ export default function SpeakingTest({ onNavigate }: PageProps) {
           setLiveExpression(active ? LIVE_EXPRESSIONS.smile : LIVE_EXPRESSIONS.listening);
         },
         micLevel: (rms) => setMicLevel(rms),
+        usage: setTokenUsage,
         interrupted: () => {
           if (!mock && outputRef.current.trim()) {
             appendTurn({ role: "assistant", content: outputRef.current });
@@ -1376,15 +1379,48 @@ export default function SpeakingTest({ onNavigate }: PageProps) {
         </main>
       )}
 
-      {/* ==================== PRACTICE MODE: 2-COLUMN WORKSPACE (LEFT: EMPTY CARD, RIGHT: ALWAYS-VISIBLE LIVE TRANSCRIPT) ==================== */}
+      {/* Practice usage panel and live transcript */}
       {mode === "practice" && (
         <main className="w-full flex-1 min-h-0 overflow-hidden p-[6px] grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-          {/* LEFT COLUMN: EMPTY CARD */}
+          {/* Token usage for the current Live session */}
           <div className="lg:col-span-5 flex flex-col min-h-0">
             <div
               className="paper-box p-5 sm:p-6 bg-[var(--paper-card)] border-[3px] border-[var(--paper-ink)] shadow-[5px_5px_0_var(--paper-ink)] flex flex-col justify-between gap-4 h-full min-h-0 overflow-hidden"
               style={{ borderRadius: "var(--w1)" }}
-            />
+            >
+              <section aria-label="Token sarfi" className="space-y-4 overflow-y-auto">
+                <h2 className="text-2xl sm:text-[28px] font-black text-[var(--paper-ink)] flex items-center gap-3 m-0">
+                  <BilimIcon name="target" size={30} />
+                  Token sarfi
+                </h2>
+                <div className="paper-box p-4 sm:p-5 bg-[var(--paper-y)]" style={{ borderRadius: "var(--w2)" }}>
+                  <p className="text-base font-bold m-0">Ushbu suhbatda jami</p>
+                  <p role="status" aria-live="polite" aria-atomic="true" className="text-4xl sm:text-5xl font-black tabular-nums my-3 break-words">
+                    {tokenUsage ? tokenUsage.total.toLocaleString("uz-UZ") : "—"}
+                  </p>
+                  <p className="text-sm font-bold m-0">token</p>
+                </div>
+                <dl className="grid grid-cols-2 gap-3 m-0">
+                  {([
+                    { label: "Kirish", value: tokenUsage?.input, color: "var(--paper-b)" },
+                    { label: "AI javobi", value: tokenUsage?.output, color: "var(--paper-g)" },
+                  ]).map(item => (
+                    <div key={item.label} className="paper-box p-3 sm:p-4 min-w-0" style={{ background: item.color, borderRadius: "var(--w1)" }}>
+                      <dt className="text-sm sm:text-base font-bold">{item.label}</dt>
+                      <dd className="text-2xl sm:text-3xl font-black tabular-nums m-0 mt-2 break-words">
+                        {item.value === undefined ? "—" : item.value.toLocaleString("uz-UZ")}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="text-sm sm:text-base font-bold text-[var(--paper-mut)] m-0">
+                  {tokenUsage ? "Gemini hisoblagan tokenlar. Qayta ishlangan suhbat tarixi ham kiradi." : "Gemini token hisobini yuborgach, sarf shu yerda ko‘rinadi."}
+                </p>
+              </section>
+              <p className="text-sm font-bold text-[var(--paper-mut)] m-0 shrink-0">
+                Har javob bo‘yicha yangilanadi. Yangi suhbatda hisob qaytadan boshlanadi.
+              </p>
+            </div>
           </div>
 
           {/* RIGHT COLUMN: ALWAYS-VISIBLE LIVE TRANSCRIPT */}
